@@ -394,11 +394,15 @@ function showNewPass(who, phone, pass, title = 'Пароль изменён') {
 
 /// Сменить пароль водителю/диспетчеру: окно с «Придумать», потом показ нового пароля.
 async function resetPassword(person) {
+  // водителю — 6 последних цифр телефона (можно заменить), диспетчеру — надёжный от 8 символов
+  const drv = (person.role || 'driver') === 'driver', min = drv ? 6 : 8;
   const pass = await askText('Новый пароль для входа', {
-    label: `${person.full_name || phoneFmt(person.phone)}`, ph: 'минимум 8 символов', gen: true, ok: 'Сменить пароль',
-    hint: 'Старый пароль перестанет работать. Нажмите «Придумать», чтобы система подобрала надёжный.' });
+    label: `${person.full_name || phoneFmt(person.phone)}`, value: drv ? phonePass(person.phone) : '',
+    ph: `минимум ${min} символов`, gen: !drv, ok: 'Сменить пароль',
+    hint: drv ? 'Подставлены 6 последних цифр телефона — можно ввести другой. Старый пароль перестанет работать.'
+      : 'Старый пароль перестанет работать. Нажмите «Придумать», чтобы система подобрала надёжный.' });
   if (pass === null) return;
-  if (pass.trim().length < 8) return toast('Пароль минимум 8 символов');
+  if (pass.trim().length < min) return toast(`Пароль минимум ${min} символов`);
   try {
     await callApi({ action: 'reset_password', user_id: person.id, password: pass.trim() });
     showNewPass(person.full_name || 'сотруднику', person.phone, pass.trim());
@@ -1082,8 +1086,8 @@ async function pageDriverForm(id) {
         ${fIn('phone2', 'Дополнительный телефон', p.phone2)}
         ${fIn('email', 'Email', /@mirpark\.app$/i.test(p.email || '') ? '' : p.email, { type: 'email' })}
         ${id ? '<div><label>Пароль</label><div class="hint" style="margin-top:12px">Меняется в карточке водителя: «⋯» → «Сменить пароль»</div></div>'
-             : `<div><label>Пароль *</label><div class="row"><input id="f-pass" placeholder="минимум 8 символов" autocomplete="new-password"><button class="btn ghost" type="button" id="f-gen">Придумать</button></div>
-                <div class="hint">Передайте водителю телефон и пароль — после сохранения их можно будет скопировать.</div></div>`}
+             : `<div><label>Пароль *</label><div class="row"><input id="f-pass" placeholder="6 последних цифр телефона" autocomplete="new-password"></div>
+                <div class="hint">Пароль — последние 6 цифр телефона, ставится сам. Можно изменить. После сохранения логин и пароль можно скопировать.</div></div>`}
       </div></div>
 
       <div class="card"><h3>Документы водителя</h3><div class="grid2">
@@ -1114,18 +1118,23 @@ async function pageDriverForm(id) {
       </div></div>
 
       <div class="card"><h3>Организация и автомобиль</h3><div class="grid2">
-        ${fSel('organization_id', 'Организация', [['', '— не выбрана —'], ...ORGS.map(o => [o.id, orgName(o) + (o.is_primary ? ' (основная)' : '')])], p.organization_id || '')}
+        <div><label>Организация</label><select data-f="organization_id" id="f-org">${orgOptions(p.organization_id || '')}</select></div>
         <div><label>Автомобиль</label><select id="f-car">
           <option value="">— без машины —</option>
-          <option value="__new">➕ Новая машина…</option>
           ${CARS.map(c => `<option value="${c.id}" ${myCar?.id === c.id ? 'selected' : ''}>${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}${c.user_id && c.user_id !== id ? ' — у ' + esc(c.driver_name || 'другого') : ''}</option>`).join('')}
+          <option value="__new">➕ Добавить автомобиль…</option>
         </select><div class="hint">Выберите из гаража или заведите новую — она закрепится за водителем.</div></div>
+        ${newOrgBlock('no')}
         <div class="full hide" id="new-car"><div class="note" style="margin-bottom:10px">Новая машина появится в гараже парка и сразу закрепится за этим водителем.</div>
           <div class="grid2">
             <div><label>Гос. номер *</label><input id="nc-plate" placeholder="А123ВС 77" autocomplete="off"></div>
             <div><label>Марка и модель *</label><input id="nc-model" placeholder="KIA RIO (легковой седан)" autocomplete="off"></div>
+            <div><label>Гаражный номер</label><input id="nc-garage" autocomplete="off"></div>
             <div><label>Номер разрешения на такси</label><input id="nc-permit" autocomplete="off"></div>
+            <div class="full"><label>ОСГОП (номер полиса)</label><input id="nc-osgop" autocomplete="off"></div>
+            <div><label>ОСГОП до</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
             <div><label>ОСАГО до</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>Диагн. карта до</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
           </div></div>
         ${fTxt('note', 'Примечание', p.note)}
       </div></div>
@@ -1136,7 +1145,13 @@ async function pageDriverForm(id) {
       </div>
     </div>`;
   $('#f-car').onchange = () => $('#new-car').classList.toggle('hide', $('#f-car').value !== '__new');
-  if ($('#f-gen')) $('#f-gen').onclick = () => { $('#f-pass').value = genPass(); };
+  const newOrg = wireNewOrg('no', $('#f-org'));
+  // пароль = 6 последних цифр телефона, пока его не поменяли руками
+  if ($('#f-pass')) {
+    const ph = $('[data-f="phone"]', v), pw = $('#f-pass');
+    let auto = '';
+    ph.addEventListener('input', () => { if (!pw.value || pw.value === auto) { auto = phonePass(ph.value); pw.value = auto; } });
+  }
   $('#chk-vu').onclick = async () => {
     const b = $('#chk-vu'), t = b.textContent;
     const get = k => $(`[data-f="${k}"]`, v).value.trim();
@@ -1167,7 +1182,7 @@ async function pageDriverForm(id) {
   $('#save').onclick = async () => {
     const f = collect($('#frm'));
     f.license_class = licClass || 'B';
-    f.organization_id = f.organization_id || null;
+    delete f.organization_id;   // ставим ниже: может быть новая организация
     const phone = f.phone; delete f.phone;
     f.driver_phone = '+' + normPhone(phone);   // в листе всегда +7…
     // служебную почту входа по телефону в форме не показываем — и не затираем пустым
@@ -1176,13 +1191,18 @@ async function pageDriverForm(id) {
     const isNewCar = carId === '__new';
     const car = isNewCar ? null : CARS.find(c => c.id === carId);
     const nc = { plate: $('#nc-plate').value.trim(), brand_model: $('#nc-model').value.trim(),
-                 permit_number: $('#nc-permit').value.trim(), osago_expiry: $('#nc-osago').value.trim() };
+                 garage_number: $('#nc-garage').value.trim(), permit_number: $('#nc-permit').value.trim(),
+                 osgop: $('#nc-osgop').value.trim(), osgop_expiry: $('#nc-osgop-to').value.trim(),
+                 osago_expiry: $('#nc-osago').value.trim(), diagnostic_expiry: $('#nc-dk').value.trim() };
     if (!f.full_name) return toast('Укажите ФИО');
     if (digits(phone).length < 10) return toast('Укажите телефон');
+    const orgErr = newOrg.check();
+    if (orgErr) return toast(orgErr);
     if (isNewCar) {
       if (!nc.plate || !nc.brand_model) return toast('Для новой машины укажите госномер и марку');
       if (CARS.some(c => plateKey(c.plate) === plateKey(nc.plate))) return toast('Машина с таким госномером уже есть — выберите её из списка');
       if (nc.permit_number) f.permit_number = nc.permit_number;
+      if (nc.osgop) f.osgop = nc.osgop;
     }
     if (car && car.user_id && car.user_id !== id &&
         !confirm(`Машина ${car.plate} закреплена за ${car.driver_name || 'другим водителем'}. Перезакрепить?`)) return;
@@ -1190,10 +1210,11 @@ async function pageDriverForm(id) {
     if (car) { if (car.osgop) f.osgop = car.osgop; if (car.permit_number) f.permit_number = car.permit_number; }
     $('#save').disabled = true;
     try {
+      f.organization_id = await newOrg.id();
       let uid = id;
       if (!id) {
         const pass = $('#f-pass').value.trim();
-        if (pass.length < 8) { $('#save').disabled = false; return toast('Пароль минимум 8 символов'); }
+        if (pass.length < 6) { $('#save').disabled = false; return toast('Пароль минимум 6 символов'); }
         createdPass = pass;
         uid = (await callApi({ action: 'create_driver', phone, password: pass, profile: f, park_id: MY.park_id })).id;
       } else {
@@ -1447,40 +1468,58 @@ async function pageVehicles() {
 
 async function pageCarForm(id) {
   await Promise.all([loadCars(), loadDrivers(), loadOrgs().catch(() => {})]);
-  const c = id ? CARS.find(x => x.id === id) : { status: 'active' };
-  if (!c) throw new Error('Машина не найдена');
+  const c0 = id ? CARS.find(x => x.id === id) : { status: 'active' };
+  if (!c0) throw new Error('Машина не найдена');
+  // даты «с» и данные ФГИС берём из самой таблицы (в общем списке их нет)
+  const extra = id ? await db(sb.from('vehicles').select('*').eq('id', id).maybeSingle()).catch(() => null) : null;
+  const c = { ...c0, ...(extra || {}) };
   const v = $('#view');
   v.innerHTML = head(id ? `${esc(c.brand_model || '')} ${esc(c.plate || '')}` : 'Добавить автомобиль', '',
     crumb(['Автомобили', '#/vehicles'], [id ? 'Правка' : 'Новый'])) + `
     <div class="form" id="frm">
-      <div class="card"><h3>Автомобиль</h3><div class="grid2">
-        ${fIn('brand_model', 'Марка / модель *', c.brand_model, { ph: 'KIA RIO (легковой седан)' })}
-        <div><label>Гос. номер *</label>
-          <div class="row"><input data-f="plate" id="plate" value="${esc(c.plate || '')}" placeholder="А123ВС 77" autocomplete="off">
-            <button type="button" class="btn ghost" id="fgis-btn" ${MY.has_fgis ? '' : 'disabled'}>🔎 Найти в ФГИС</button></div>
-          <div class="hint">${MY.has_fgis ? 'Подтянет марку, VIN, год, цвет и номер в реестре такси. Платно: ~0,4 ₽ за найденную машину.'
-            : 'Пробив по госномеру не подключён — ключ задаёт директор («Таксопарки» → «Ключ ФГИС»).'}</div></div>
+      <div class="card"><h3>Основная информация</h3><div class="grid2">
+        ${fIn('brand_model', 'Марка / Модель *', c.brand_model, { cls: 'full', ph: 'KIA RIO (легковой седан)',
+          hint: 'Как в СТС, с типом кузова в скобках: <b>KIA RIO (легковой седан)</b>. ФГИС тип кузова не передаёт — допишите его из СТС.' })}
+        <div><div class="row" style="justify-content:space-between;align-items:center"><label style="margin:0">Гос. номер *</label>
+            <button type="button" class="btn ghost sm" id="fgis-btn" ${MY.has_fgis ? '' : 'disabled'}>🔎 Найти в ФГИС</button></div>
+          <input data-f="plate" id="plate" value="${esc(c.plate || '')}" placeholder="А123ВС77" autocomplete="off" style="margin-top:6px">
+          ${MY.has_fgis ? '' : '<div class="hint">Пробив по госномеру не подключён — ключ задаёт директор («Таксопарки» → «Ключ ФГИС»).</div>'}</div>
         ${fIn('garage_number', 'Гаражный номер', c.garage_number)}
-        ${fIn('vehicle_class', 'Класс ТС', c.vehicle_class, { ph: 'Легковой автомобиль' })}
-        ${fIn('permit_number', 'Номер разрешения на такси', c.permit_number)}
-        ${fSel('status', 'Статус', [['active', 'Активен'], ['off', 'Не в работе']], c.status === 'off' ? 'off' : 'active')}
-        ${fIn('sts', 'СТС', c.sts)}
-        ${fIn('vin', 'VIN', c.vin)}
-        ${fIn('year', 'Год выпуска', c.year)}
-        ${fIn('color', 'Цвет', c.color)}
+        ${fIn('vehicle_class', 'Класс ТС', c.vehicle_class, { ph: 'B' })}
+        ${fIn('permit_number', 'Номер разрешения', c.permit_number,
+          { hint: 'Номер записи ТС в реестре легковых такси / номер разрешения перевозчика — так он попадёт в ЭПЛ.' })}
+        ${fSel('status', 'Статус', [['active', 'Активен'], ['off', 'Не активен']], c.status === 'off' ? 'off' : 'active')}
       </div></div>
-      <div id="fgis-box"></div>
-      <div class="card"><h3>Страховка и диагностика</h3><div class="grid3">
-        ${fIn('osgop', 'ОСГОП (номер полиса)', c.osgop)}
-        ${fIn('osgop_expiry', 'ОСГОП до', c.osgop_expiry, { ph: 'дд.мм.гггг' })}
-        ${fIn('osago_expiry', 'ОСАГО до', c.osago_expiry, { ph: 'дд.мм.гггг' })}
-        ${fIn('diagnostic_expiry', 'Диагн. карта до', c.diagnostic_expiry, { ph: 'дд.мм.гггг' })}
+      <div class="card"><h3>Документы</h3><div class="grid2">
+        ${fIn('osgop', 'ОСГОП (номер полиса)', c.osgop, { cls: 'full', ph: 'IGSX22669396734000' })}
+        ${fIn('osgop_from', 'ОСГОП с', c.osgop_from, { ph: DATE_PH })}
+        ${fIn('osgop_expiry', 'ОСГОП до', c.osgop_expiry, { ph: DATE_PH })}
+        ${fIn('osago_from', 'ОСАГО с', c.osago_from, { ph: DATE_PH })}
+        ${fIn('osago_expiry', 'ОСАГО до', c.osago_expiry, { ph: DATE_PH })}
+        ${fIn('diagnostic_from', 'Диагн. карта с', c.diagnostic_from, { ph: DATE_PH })}
+        ${fIn('diagnostic_expiry', 'Диагн. карта до', c.diagnostic_expiry, { ph: DATE_PH })}
       </div>
       <div class="row wrap" style="margin-top:14px">
         <button type="button" class="btn ghost sm" id="chk-osago" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ОСАГО (РСА, ~0,5 ₽)</button>
         <button type="button" class="btn ghost sm" id="chk-dk" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить техосмотр (ЕАИСТО, ~6 ₽)</button>
-        ${MY.has_fgis ? '' : '<span class="hint" style="margin:0">Нужен ключ api-cloud — задаёт директор.</span>'}
       </div></div>
+      <div class="card"><h3>Из СТС</h3><div class="grid2">
+        ${fIn('sts', 'СТС', c.sts)}
+        ${fIn('vin', 'VIN', c.vin, { hint: 'Нужен для проверки техосмотра' })}
+        ${fIn('year', 'Год выпуска', c.year)}
+        ${fIn('color', 'Цвет', c.color)}
+      </div></div>
+      <div class="card"><h3>QR-код</h3>
+        <div id="qr-now"></div>
+        <div class="note" style="margin-top:12px"><b>QR из ФГИС «Такси»</b>
+          <div class="muted" style="margin:4px 0 10px">Поиск действующей карточки по госномеру и данным перевозчика.</div>
+          <div class="row wrap">
+            <button type="button" class="btn ghost" id="fg-find" ${MY.has_fgis ? '' : 'disabled'}>Найти данные авто</button>
+            <button type="button" class="btn ghost" id="fg-check" ${MY.has_fgis ? '' : 'disabled'}>⟳ Проверить в ФГИС</button>
+          </div>
+          <div class="hint">«Проверить в ФГИС» обновляет только статус и QR. Данные авто — через «Найти данные авто».</div></div>
+        <div id="fgis-box" style="margin-top:12px"></div>
+      </div>
       <div class="card"><h3>Закрепление</h3><div class="grid2">
         ${fSel('user_id', 'Водитель', [['', '— свободна —'], ['__new', '➕ Новый водитель…'], ...DRIVERS.map(d => [d.id, (d.full_name || phoneFmt(d.phone)) + (d.plate && plateKey(d.plate) !== plateKey(c.plate) ? ` (сейчас ${d.plate})` : '')])], c.user_id || '')}
         ${fTxt('note', 'Примечание', c.note, { cls: '', rows: 2 })}
@@ -1489,9 +1528,10 @@ async function pageCarForm(id) {
           <div class="grid2">
             <div><label>ФИО *</label><input id="nd-name" placeholder="Иванов Иван Иванович" autocomplete="off"></div>
             <div><label>Телефон * (это логин)</label><input id="nd-phone" placeholder="+7 900 123-45-67" autocomplete="off"></div>
-            <div><label>Пароль *</label><div class="row"><input id="nd-pass" placeholder="минимум 8 символов" autocomplete="new-password">
-              <button class="btn ghost" type="button" id="nd-gen">Придумать</button></div></div>
-            <div><label>Организация</label><select id="nd-org">${ORGS.map(o => `<option value="${o.id}">${esc(orgName(o))}${o.is_primary ? ' (основная)' : ''}</option>`).join('') || '<option value="">— не выбрана —</option>'}</select></div>
+            <div><label>Пароль *</label><div class="row"><input id="nd-pass" placeholder="6 последних цифр телефона" autocomplete="new-password"></div>
+              <div class="hint">Пароль — последние 6 цифр телефона, ставится сам. Можно изменить.</div></div>
+            <div><label>Организация</label><select id="nd-org">${orgOptions(ORGS.find(o => o.is_primary)?.id || ORGS[0]?.id || '', !ORGS.length)}</select></div>
+            ${newOrgBlock('ndo')}
           </div></div>
       </div></div>
       <div class="actions">
@@ -1501,27 +1541,49 @@ async function pageCarForm(id) {
       </div>
     </div>`;
   // ── ФГИС «Такси»: последний пробив хранится у машины ──
-  const extra = id ? await db(sb.from('vehicles').select('fgis_data,fgis_checked_at').eq('id', id).maybeSingle()).catch(() => null) : null;
-  let FG = extra?.fgis_data || null, FG_AT = extra?.fgis_checked_at || null, fgNew = false;
-  const drawFgis = () => { $('#fgis-box').innerHTML = FG ? fgisCard(FG, FG_AT) : ''; };
+  let FG = c.fgis_data || null, FG_AT = c.fgis_checked_at || null, fgNew = false;
+  const drawFgis = () => {
+    $('#fgis-box').innerHTML = FG ? fgisCard(FG, FG_AT) : '';
+    $('#qr-now').innerHTML = FG?.qr_url
+      ? `<div class="row wrap"><a class="btn sm" href="${esc(FG.qr_url)}" target="_blank" rel="noopener">📄 Карточка с QR-кодом (PDF ФГИС)</a>
+          ${fgisPill(FG.status)}<button type="button" class="btn danger sm" id="qr-del" title="Убрать QR">✕</button></div>`
+      : '<span class="muted">QR ещё нет — найдите машину в ФГИС ниже.</span>';
+    if ($('#qr-del')) $('#qr-del').onclick = () => {
+      if (!confirm('Убрать QR и данные ФГИС у этой машины? Сохраните машину, чтобы применить.')) return;
+      FG = null; FG_AT = null; fgNew = true; drawFgis();
+    };
+  };
   drawFgis();
   const drvSel = $('[data-f="user_id"]', v);
   drvSel.onchange = () => $('#new-drv').classList.toggle('hide', drvSel.value !== '__new');
-  $('#nd-gen').onclick = () => { $('#nd-pass').value = genPass(); };
+  const ndOrg = wireNewOrg('ndo', $('#nd-org'));
+  {
+    let auto = '';
+    $('#nd-phone').addEventListener('input', () => {
+      const pw = $('#nd-pass');
+      if (!pw.value || pw.value === auto) { auto = phonePass($('#nd-phone').value); pw.value = auto; }
+    });
+  }
   let ndUid = null;
   const setF = (name, val) => { const n = $(`[data-f="${name}"]`, v); if (n && val) n.value = val; };
+  // fill = true: подставить марку, VIN, год, цвет, разрешение; false: обновить только статус и QR
+  let fillMode = true;
   const applyRow = r => {
-    setF('brand_model', [r.marka, r.model].filter(Boolean).join(' '));
-    setF('vin', r.vin); setF('year', String(r.year || '')); setF('color', r.color);
-    setF('permit_number', r.number);
+    if (fillMode) {
+      setF('brand_model', [r.marka, r.model].filter(Boolean).join(' '));
+      setF('vin', r.vin); setF('year', String(r.year || '')); setF('color', r.color);
+      setF('permit_number', r.number);
+    }
     FG = r; FG_AT = new Date().toISOString(); fgNew = true;
     drawFgis();
-    toast('Данные из ФГИС подставлены. Тип кузова допишите из СТС, затем «Сохранить».');
+    toast(fillMode ? 'Данные из ФГИС подставлены. Тип кузова допишите из СТС, затем «Сохранить».'
+      : `Статус в ФГИС: ${r.status || 'неизвестен'}. Нажмите «Сохранить», чтобы запомнить.`);
   };
-  $('#fgis-btn').onclick = async () => {
+  const fgisLookup = async (b, fill) => {
     const plate = $('#plate').value.trim();
     if (!plate) return toast('Введите госномер');
-    const b = $('#fgis-btn'); b.disabled = true; b.textContent = 'Ищу в ФГИС…';
+    fillMode = fill;
+    const t = b.textContent; b.disabled = true; b.textContent = 'Ищу в ФГИС…';
     try {
       const res = await callApi({ action: 'fgis_lookup', plate });
       if (!res.found) toast(`Машины ${res.plate} нет в реестре ФГИС «Такси»`);
@@ -1534,8 +1596,11 @@ async function pageCarForm(id) {
         $$('[data-i]', m).forEach(x => x.onclick = () => { closeModal(); applyRow(res.rows[+x.dataset.i]); });
       }
     } catch (e) { toast(errMsg(e)); }
-    b.disabled = false; b.textContent = '🔎 Найти в ФГИС';
+    b.disabled = false; b.textContent = t;
   };
+  $('#fgis-btn').onclick = () => fgisLookup($('#fgis-btn'), true);
+  $('#fg-find').onclick = () => fgisLookup($('#fg-find'), true);
+  $('#fg-check').onclick = () => fgisLookup($('#fg-check'), false);
 
   // ── Проверки ОСАГО (по госномеру) и техосмотра (по VIN) ──
   const busy = (b, on, t) => { b.disabled = on; b.textContent = on ? 'Проверяю…' : t; };
@@ -1582,18 +1647,20 @@ async function pageCarForm(id) {
     if (!f.plate) return toast('Укажите госномер');
     if (!id && CARS.some(x => plateKey(x.plate) === plateKey(f.plate))) return toast('Машина с таким госномером уже есть');
     const isNewDrv = f.user_id === '__new';
-    const nd = { name: $('#nd-name').value.trim(), phone: $('#nd-phone').value.trim(), pass: $('#nd-pass').value.trim(), org: $('#nd-org').value || null };
+    const nd = { name: $('#nd-name').value.trim(), phone: $('#nd-phone').value.trim(), pass: $('#nd-pass').value.trim() };
     if (isNewDrv && !ndUid) {
       if (!nd.name) return toast('Укажите ФИО водителя');
       if (digits(nd.phone).length < 10) return toast('Укажите телефон водителя');
       if (DRIVERS.some(d => normPhone(d.phone) === normPhone(nd.phone))) return toast('Водитель с таким телефоном уже есть — выберите его из списка');
-      if (nd.pass.length < 8) return toast('Пароль водителя минимум 8 символов');
+      const orgErr = ndOrg.check();
+      if (orgErr) return toast(orgErr);
+      if (nd.pass.length < 6) return toast('Пароль водителя минимум 6 символов');
     }
     $('#save').disabled = true;
     try {
       // новый водитель: сначала заводим его, потом машину сразу на него
       if (isNewDrv) {
-        const profile = { full_name: nd.name, organization_id: nd.org, license_class: 'B', driver_phone: '+' + normPhone(nd.phone) };
+        const profile = { full_name: nd.name, organization_id: await ndOrg.id(), license_class: 'B', driver_phone: '+' + normPhone(nd.phone) };
         if (f.osgop) profile.osgop = f.osgop; if (f.permit_number) profile.permit_number = f.permit_number;
         // если машина не сохранится, повторное «Создать» возьмёт уже созданного водителя
         ndUid = ndUid || (await callApi({ action: 'create_driver', phone: nd.phone, password: nd.pass, profile, park_id: MY.park_id })).id;
@@ -1908,6 +1975,98 @@ const toRuDate = val => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   return m ? `${m[3]}.${m[2]}.${m[1]}` : s;
 };
+// Поля дат «дд.мм.гггг»: точки ставятся сами — «12» → «12.», «1205» → «12.05.», дальше год.
+const DATE_PH = 'дд.мм.гггг';
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if (t.matches?.(`input[placeholder="${DATE_PH}"]`)) { t.inputMode = 'numeric'; t.maxLength = 10; }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (!t.matches?.(`input[placeholder="${DATE_PH}"]`)) return;
+  if (/^delete/.test(e.inputType || '')) return;          // стирание — не мешаем
+  if (/\d{4}-\d{2}-\d{2}/.test(t.value)) return;           // вставили дату ISO — не трогаем
+  // «1.» → «01.», «01.5.» → «01.05.» — если день или месяц набрали одной цифрой с точкой
+  const d = t.value.replace(/(^|\.)(\d)\./g, '$10$2.').replace(/\D/g, '').slice(0, 8);
+  let out = d.slice(0, 2);
+  if (d.length >= 2) out += '.' + d.slice(2, 4);
+  if (d.length >= 4) out += '.' + d.slice(4, 8);
+  t.value = out;
+});
+
+// ═══ «➕ Добавить организацию» прямо в списке (форма водителя, новый водитель у машины) ═══
+const NEW_ORG = '__new_org';
+const orgOptions = (sel, withNone = true) => [
+  ...(withNone ? [['', '— не выбрана —']] : []),
+  ...ORGS.map(o => [o.id, orgName(o) + (o.is_primary ? ' (основная)' : '')]),
+  [NEW_ORG, '➕ Добавить организацию…'],
+].map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(sel ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
+const newOrgBlock = pfx => `
+  <div class="full hide" id="${pfx}-box"><div class="note" style="margin-bottom:10px">Организация появится в разделе «Организации».
+    Медика и техника назначите потом в её карточке.</div>
+    <div class="grid2">
+      <div><label>Форма</label><select id="${pfx}-form">${Object.entries(ORG_FORMS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></div>
+      <div><label>ИНН *</label><div class="row"><input id="${pfx}-inn" inputmode="numeric" autocomplete="off">
+        <button type="button" class="btn ghost" id="${pfx}-innbtn">🔎 Найти по ИНН</button></div>
+        <div class="hint">Заполнит название, ОГРН и адрес из ЕГРЮЛ/ЕГРИП.</div></div>
+      <div class="full"><label>Название *</label><input id="${pfx}-name" placeholder="ИП Иванов Иван Иванович" autocomplete="off"></div>
+      <div><label>ОГРН / ОГРНИП</label><input id="${pfx}-ogrn" autocomplete="off"></div>
+      <div><label>Телефон *</label><input id="${pfx}-phone" placeholder="+7 900 123-45-67" autocomplete="off"></div>
+      <div class="full"><label>Адрес *</label><input id="${pfx}-address" autocomplete="off"></div>
+    </div></div>`;
+/// Подключает список и блок новой организации; возвращает { check(), create() }.
+function wireNewOrg(pfx, sel, root = document) {
+  const box = $(`#${pfx}-box`, root), q = k => $(`#${pfx}-${k}`, root);
+  let extra = {}, createdId = null;
+  const toggle = () => box.classList.toggle('hide', sel.value !== NEW_ORG);
+  sel.addEventListener('change', toggle); toggle();
+  q('innbtn').onclick = async () => {
+    const b = q('innbtn'); b.disabled = true; b.textContent = 'Ищу…';
+    try {
+      const r = await callApi({ action: 'inn_lookup', inn: q('inn').value });
+      if (!r.found) toast('Организация с таким ИНН не найдена');
+      else {
+        extra = { ...r.org };
+        if (r.org.name) q('name').value = r.org.name;
+        if (r.org.ogrn) q('ogrn').value = r.org.ogrn;
+        if (r.org.address) q('address').value = r.org.address;
+        if (r.org.form && ORG_FORMS[r.org.form]) q('form').value = r.org.form;
+        toast(/LIQUIDAT/.test(r.org.status) ? '⚠️ Организация ликвидирована или ликвидируется!' : 'Реквизиты подставлены — проверьте и допишите телефон');
+      }
+    } catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = '🔎 Найти по ИНН';
+  };
+  const data = () => ({ form: q('form').value, inn: digits(q('inn').value), name: q('name').value.trim(),
+    ogrn: q('ogrn').value.trim(), phone: q('phone').value.trim(), address: q('address').value.trim() });
+  return {
+    isNew: () => sel.value === NEW_ORG && !createdId,
+    /// Ошибка заполнения или '' — проверяем до того, как что-то создавать.
+    check() {
+      if (sel.value !== NEW_ORG || createdId) return '';
+      const o = data();
+      if (!o.inn) return 'Укажите ИНН новой организации';
+      if (!o.name) return 'Укажите название новой организации';
+      if (!o.address) return 'Укажите адрес новой организации';
+      if (!o.phone) return 'Укажите телефон новой организации';
+      if (ORGS.some(x => digits(x.inn) === o.inn)) return 'Организация с таким ИНН уже есть — выберите её из списка';
+      return '';
+    },
+    /// id выбранной организации; новую заводит один раз (повторное «Сохранить» её не задвоит).
+    async id() {
+      if (sel.value !== NEW_ORG) return sel.value || null;
+      if (createdId) return createdId;
+      const keep = ['short_name', 'kpp', 'okpo'].reduce((a, k) => (extra[k] ? { ...a, [k]: extra[k] } : a), {});
+      const row = await db(sb.from('organizations').insert({ ...keep, ...data(), park_id: MY.park_id, is_active: true,
+        is_primary: !ORGS.length, med_required: true, inspection_mode: 'in_person', waybill_form: 'taxi' }).select('*').single());
+      ORGS.push(row); createdId = row.id;
+      return row.id;
+    },
+  };
+}
+
+/// Пароль водителя: последние 6 цифр телефона (решение владельца 2026-12-02).
+const phonePass = phone => digits(normPhone(phone)).slice(-6);
+
 const genPass = () => {
   const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
   return Array.from(crypto.getRandomValues(new Uint32Array(10)), n => a[n % a.length]).join('');
@@ -1995,7 +2154,7 @@ async function pageImport() {
         else if (seen.has(ph)) r._err = 'повтор телефона в файле';
         else if (DRIVERS.some(d => digits(d.phone) === ph)) r._err = 'такой водитель уже есть — пропустим';
         seen.add(ph);
-        if (r.password && r.password.length < 8) r._err = 'пароль короче 8 символов';
+        if (r.password && r.password.length < 6) r._err = 'пароль короче 6 символов';
         if (r.car_plate && !CARS.some(c => plateKey(c.plate) === plateKey(r.car_plate))) r._warn = 'машины нет в гараже — без машины';
         if (r.org_inn && !ORGS.some(o => digits(o.inn) === digits(r.org_inn))) r._warn = (r._warn ? r._warn + '; ' : '') + 'организация не найдена — основная';
       }
@@ -2042,7 +2201,7 @@ async function pageImport() {
       const primary = ORGS.find(o => o.is_primary)?.id || null;
       const creds = [];
       for (const r of rows) {
-        const pass = r.password || genPass();
+        const pass = r.password || phonePass(r.phone);
         const car = r.car_plate ? CARS.find(c => plateKey(c.plate) === plateKey(r.car_plate)) : null;
         const org = r.org_inn ? ORGS.find(o => digits(o.inn) === digits(r.org_inn)) : null;
         const profile = { organization_id: org?.id || primary, driver_phone: '+' + normPhone(r.phone) };
