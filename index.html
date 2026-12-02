@@ -1093,7 +1093,7 @@ async function pageDriverForm(id) {
         ${fIn('phone', 'Телефон (логин) *', p.phone ? '+' + digits(p.phone) : '', { ph: '+7 900 000-00-00' })}
         ${fIn('phone2', 'Дополнительный телефон', p.phone2)}
         ${fIn('email', 'Email', /@mirpark\.app$/i.test(p.email || '') ? '' : p.email, { type: 'email' })}
-        ${id ? '<div><label>Пароль</label><div class="hint" style="margin-top:12px">Меняется в карточке водителя: «⋯» → «Сменить пароль»</div></div>'
+        ${id ? '<div><label>Пароль</label><button type="button" class="btn ghost" id="f-repass">🔑 Сменить пароль</button><div class="hint">Подставим 6 последних цифр телефона — можно ввести другой.</div></div>'
              : `<div><label>Пароль *</label><div class="row"><input id="f-pass" placeholder="6 последних цифр телефона" autocomplete="new-password"></div>
                 <div class="hint">Пароль — последние 6 цифр телефона, ставится сам. Можно изменить. После сохранения логин и пароль можно скопировать.</div></div>`}
       </div></div>
@@ -1154,6 +1154,7 @@ async function pageDriverForm(id) {
     </div>`;
   $('#f-car').onchange = () => $('#new-car').classList.toggle('hide', $('#f-car').value !== '__new');
   const newOrg = wireNewOrg('no', $('#f-org'));
+  if ($('#f-repass')) $('#f-repass').onclick = () => resetPassword(p);
   // пароль = 6 последних цифр телефона, пока его не поменяли руками
   if ($('#f-pass')) {
     const ph = $('[data-f="phone"]', v), pw = $('#f-pass');

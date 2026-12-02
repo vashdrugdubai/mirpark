@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка путевого листа — МирПарк</title>
+<link rel="icon" href="logo.png">
+<style>
+  :root{--bg:#f6f6f4;--card:#fff;--line:#ebebe7;--ink:#17171a;--muted:#8a8b93;--green:#15803d;--red:#dc2626;--orange:#ea580c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  main{max-width:520px;margin:0 auto;padding:24px 16px 40px}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+  .brand img{width:40px;height:40px;border-radius:10px}
+  .brand b{font-size:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .status{font-size:22px;font-weight:800;margin:0 0 4px}
+  .ok{color:var(--green)} .bad{color:var(--red)} .closed{color:var(--muted)}
+  .num{color:var(--muted);margin:0 0 16px}
+  dl{display:grid;grid-template-columns:140px 1fr;gap:10px 12px;margin:0}
+  dt{color:var(--muted)} dd{margin:0;font-weight:600}
+  .foot{color:var(--muted);font-size:13px;margin-top:16px;line-height:1.4}
+  @media (max-width:420px){dl{grid-template-columns:1fr}dt{margin-top:6px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="logo.png" alt=""><b>МирПарк · проверка путевого листа</b></div>
+  <div class="card" id="box"><p class="num">Загрузка…</p></div>
+  <p class="foot">Данные из системы электронных путевых листов МирПарк на момент открытия страницы.</p>
+</main>
+<script>
+const URL_ = 'https://owhjrnbzierkpyxhdjsj.supabase.co/rest/v1/rpc/waybill_check';
+const KEY = 'sb_publishable_nHC5kUNFfkLow5oA6Cxh0w_eINqZYpg';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = s => s ? new Date(s).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' МСК' : '—';
+const box = document.getElementById('box');
+(async () => {
+  const id = new URLSearchParams(location.search).get('id') || '';
+  if (!/^[0-9a-f-]{36}$/i.test(id)) { box.innerHTML = '<p class="status bad">Неверная ссылка</p><p class="num">В QR-коде нет номера листа.</p>'; return; }
+  try {
+    const r = await fetch(URL_, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: id }) });
+    const w = await r.json();
+    if (!r.ok || !w) { box.innerHTML = '<p class="status bad">Лист не найден</p><p class="num">Такого путевого листа нет в системе.</p>'; return; }
+    const now = Date.now(), end = new Date(w.end_at).getTime();
+    const st = w.closed_at ? ['closed', 'Смена закрыта'] : now <= end ? ['ok', 'Действует'] : ['bad', 'Срок истёк'];
+    box.innerHTML = `<p class="status ${st[0]}">${st[1]}</p>
+      <p class="num">Путевой лист ${esc(w.series)} № ${esc(w.number)}</p>
+      <dl>
+        <dt>Водитель</dt><dd>${esc(w.driver) || '—'}</dd>
+        <dt>Автомобиль</dt><dd>${esc([w.car, w.plate].filter(Boolean).join(' · ')) || '—'}</dd>
+        <dt>Разрешение</dt><dd>${esc(w.permit) || '—'}</dd>
+        <dt>Организация</dt><dd>${esc(w.org) || '—'}</dd>
+        <dt>Выезд</dt><dd>${dt(w.start_at)}</dd>
+        <dt>Действует до</dt><dd>${dt(w.end_at)}</dd>
+        ${w.closed_at ? `<dt>Закрыт</dt><dd>${dt(w.closed_at)}</dd>` : ''}
+      </dl>`;
+  } catch { box.innerHTML = '<p class="status bad">Нет связи</p><p class="num">Проверьте интернет и откройте ссылку ещё раз.</p>'; }
+})();
+</script>
+</body>
+</html>
