@@ -1,0 +1,2529 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>МирПарк — кабинет</title>
+<link rel="icon" href="logo.png">
+<style>
+  :root{
+    --bg:#f6f6f4; --card:#fff; --line:#ebebe7; --ink:#17171a; --soft:#55565e; --muted:#9a9ba3;
+    --gold:#f2a900; --gold-soft:#fff6dc; --gold-ink:#8a5a00;
+    --green:#15803d; --red:#dc2626; --orange:#ea580c;
+    --shadow:0 1px 2px rgba(20,20,30,.05),0 6px 16px rgba(20,20,30,.05);
+    --side:264px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+  input,select,textarea{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);outline:none}
+  input:focus,textarea:focus,select:focus{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+  input[type=checkbox]{width:auto;accent-color:var(--gold);transform:scale(1.15)}
+  input[type=file]{padding:7px;font-size:13px}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:var(--soft)}
+  h1{font-size:26px;margin:0;letter-spacing:-.5px}
+  h3{margin:0 0 14px;font-size:16px}
+  .hint{font-size:12px;color:var(--muted);margin-top:5px}
+  .muted{color:var(--muted)}
+  .hide{display:none!important}
+  .row{display:flex;gap:10px;align-items:center}
+  .wrap{flex-wrap:wrap}
+  .sp{flex:1}
+
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:10px;background:var(--gold);color:#1a1200;font-weight:700;white-space:nowrap}
+  .btn:hover{filter:brightness(.96)}
+  .btn.dark{background:var(--ink);color:#fff}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.ghost:hover{background:#fafaf8}
+  .btn.danger{background:#fff;color:var(--red);border:1px solid #f3d0d0}
+  .btn.sm{padding:6px 11px;font-size:13px;border-radius:9px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:20px;border:1px solid var(--line)}
+  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#f0f0ee;color:var(--soft)}
+  .pill.ok{background:#e7f6ec;color:var(--green)}
+  .pill.no{background:#fde8e8;color:var(--red)}
+  .pill.warn{background:var(--gold-soft);color:var(--gold-ink)}
+
+  /* Вход */
+  #login{min-height:100vh;display:grid;place-items:center;padding:20px}
+  #login .card{width:100%;max-width:400px;padding:28px}
+  .logo-big{width:76px;height:76px;border-radius:20px;display:block;margin:0 auto 14px}
+
+  /* Оболочка: меню слева */
+  .shell{display:grid;grid-template-columns:var(--side) 1fr;min-height:100vh}
+  aside{background:#fff;border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column}
+  .brand{display:flex;gap:10px;align-items:center;padding:16px 16px 10px}
+  .brand img{width:36px;height:36px;border-radius:10px}
+  .brand b{display:block;font-size:15px}
+  .brand span{font-size:12px;color:var(--muted)}
+  .menu{padding:6px 10px 16px;flex:1}
+  .grp{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:16px 8px 6px}
+  .mi{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:9px;color:var(--soft);font-weight:600;text-align:left}
+  .mi:hover{background:#f6f6f3;color:var(--ink)}
+  .mi.on{background:var(--gold-soft);color:var(--gold-ink)}
+  .mi .ic{width:18px;text-align:center;font-size:15px}
+  .mi .car{margin-left:auto;font-size:11px;transition:transform .15s}
+  .mi.open .car{transform:rotate(90deg)}
+  .sub{margin:2px 0 4px 28px;border-left:1px solid var(--line);padding-left:8px}
+  .sub .mi{padding:6px 10px;font-weight:500}
+  .me{border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center}
+  .ava{width:34px;height:34px;border-radius:50%;background:var(--gold-soft);color:var(--gold-ink);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+  .me .who{flex:1;min-width:0;font-size:13px}
+  .me .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .me .who span{color:var(--muted);font-size:12px}
+  .content{min-width:0}
+  .bell{position:relative;border:0;background:transparent;cursor:pointer;font-size:20px;line-height:1;padding:6px 8px;border-radius:10px}
+  .bell:hover{background:rgba(0,0,0,.05)}
+  .bell .cnt{position:absolute;top:0;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .ntf{display:flex;gap:10px;padding:10px;border-radius:12px;cursor:pointer;border:1px solid var(--line)}
+  .ntf:hover{background:rgba(0,0,0,.03)}
+  .ntf.unread{border-color:#f3d27a;background:#fffaf0}
+  .ntf .ic{font-size:20px;line-height:1.2}
+  .topbar{display:none;align-items:center;gap:10px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .topbar img{width:28px;height:28px;border-radius:8px}
+  .crumbs{font-size:13px;color:var(--muted);margin-bottom:6px}
+  .crumbs a:hover{color:var(--ink)}
+  #view{max-width:1240px;margin:0 auto;padding:22px 28px 70px}
+  .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .head .sp{flex:1}
+  .inpark{background:var(--ink);color:#fff;padding:9px 20px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:13px;flex-wrap:wrap}
+  .inpark button{background:var(--gold);color:#1a1200;border-radius:8px;padding:5px 12px;font-weight:700;font-size:12px}
+  .scrim{display:none}
+  @media(max-width:900px){
+    .shell{grid-template-columns:1fr}
+    aside{position:fixed;left:0;top:0;bottom:0;width:var(--side);z-index:60;transform:translateX(-100%);transition:transform .2s}
+    body.menu-open aside{transform:none}
+    body.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:55}
+    .topbar{display:flex}
+    #view{padding:16px 16px 60px}
+    .head{flex-direction:column;align-items:stretch}
+    .head .sp{display:none}
+    h1{font-size:22px}
+    .toolbar input,.toolbar select{max-width:none;flex:1 1 220px}
+    .kv{grid-template-columns:130px 1fr}
+  }
+
+  /* Сводка */
+  .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px}
+  .seg button{padding:6px 14px;border-radius:8px;font-weight:600;color:var(--soft);font-size:13px}
+  .seg button.on{background:var(--ink);color:#fff}
+  .alerts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px}
+  .alert{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:#fff8e6;border:1px solid #f6dfa0;color:var(--gold-ink);font-weight:600}
+  .alert b{margin-left:auto;font-size:15px}
+  .alert.red{background:#fff1f0;border-color:#f6c9c6;color:#b42318}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .kpi{padding:18px}
+  .kpi .l{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+  .kpi .v{font-size:28px;font-weight:800;letter-spacing:-.6px;margin-top:8px}
+  .delta{font-size:12px;font-weight:700;margin-top:4px}
+  .delta.up{color:var(--green)}.delta.down{color:var(--red)}
+  .minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:14px}
+  .mini{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .mini b{display:block;font-size:18px}
+  .mini span{font-size:12px;color:var(--muted)}
+  .chart{display:flex;align-items:flex-end;gap:5px;height:160px;margin-top:10px}
+  .chart .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+  .chart .bar i{width:100%;background:linear-gradient(#f7cd5e,#f2a900);border-radius:5px 5px 0 0;display:block;opacity:.55}
+  .chart .bar.last i{opacity:1}
+  .chart .bar b{font-size:10px;color:var(--muted);margin-bottom:3px}
+  .chart-x{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px}
+  .feeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .feed{padding:16px 0 6px}
+  .feed h3{padding:0 18px;margin-bottom:6px}
+  .frow{display:flex;align-items:center;gap:10px;padding:9px 18px;cursor:pointer}
+  .frow:hover{background:#fafaf8}
+  .frow .n{font-weight:600}
+  .frow .s{font-size:12px;color:var(--muted)}
+  .frow .t{margin-left:auto;text-align:right;font-size:12px;color:var(--muted);white-space:nowrap}
+  .frow .t b{display:block;font-size:13px;color:var(--green)}
+
+  /* Таблицы */
+  .tbl{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap;background:#fcfcfb}
+  td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tbody tr.click{cursor:pointer}
+  tbody tr.click:hover{background:#fafaf8}
+  td.empty{text-align:center;color:var(--muted);padding:30px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+  .toolbar input,.toolbar select{max-width:280px}
+  .pager{display:flex;gap:6px;justify-content:flex-end;align-items:center;margin-top:12px;font-size:13px;color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px;color:var(--soft)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  /* Формы */
+  .form{display:grid;gap:16px;max-width:920px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:700px){.grid2,.grid3{grid-template-columns:1fr}}
+  .full{grid-column:1/-1}
+  .check{display:flex;gap:10px;align-items:center;font-weight:600;color:var(--ink);margin:0}
+  .stamp{border:1px dashed var(--line);border-radius:12px;height:120px;display:grid;place-items:center;overflow:hidden;background:#fcfcfb;margin-bottom:8px}
+  .stamp img{max-height:100%;max-width:100%;object-fit:contain}
+  .actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+  .lic{display:flex;flex-wrap:wrap;gap:6px}
+  .lic button{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:13px}
+  .lic button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+  /* Карточка водителя */
+  .info{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px}
+  .kv{display:grid;grid-template-columns:170px 1fr;gap:8px 12px;font-size:14px}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;font-weight:600;word-break:break-word}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+  .tabs button{padding:10px 14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+  .tabs button.on{color:var(--ink);border-color:var(--gold)}
+
+  /* Директор */
+  .parks{display:grid;gap:12px}
+  .park{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .park-logo{width:52px;height:52px;border-radius:12px;background:var(--gold-soft);display:grid;place-items:center;font-size:22px;overflow:hidden;flex:none}
+  .park-logo img{width:100%;height:100%;object-fit:cover}
+  .park-main{flex:1;min-width:220px}
+  .park-main h4{margin:0 0 3px;font-size:16px}
+  .park-nums{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:12px;color:var(--muted)}
+  .park-nums b{font-size:16px;display:block;color:var(--ink)}
+  .park-acts{display:flex;flex-direction:column;gap:8px}
+
+  /* Модалки и уведомления */
+  .overlay{position:fixed;inset:0;background:rgba(15,15,20,.45);display:grid;place-items:center;padding:16px;z-index:80}
+  .modal{background:#fff;border-radius:18px;max-width:720px;width:100%;max-height:92vh;overflow:auto;padding:24px}
+  .modal h3{font-size:19px;margin:0 0 6px}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;box-shadow:var(--shadow);max-width:90vw}
+  .err{color:var(--red);font-size:13px;margin-top:10px}
+  .secret{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:800;letter-spacing:1px;background:var(--gold-soft);border:1px dashed var(--gold);border-radius:12px;padding:14px;text-align:center;color:var(--gold-ink);margin:14px 0}
+  .note{background:#fafaf8;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--soft)}
+</style>
+</head>
+<body>
+
+<!-- ВХОД -->
+<div id="login" class="hide">
+  <div class="card">
+    <img class="logo-big" src="logo.png" alt="">
+    <h2 style="text-align:center;margin:0 0 4px">МирПарк</h2>
+    <p style="text-align:center;margin:0 0 22px" class="muted">Кабинет таксопарка</p>
+    <label>Почта или телефон</label>
+    <input id="lg-login" placeholder="mail@example.com или +7 900 000-00-00" autocomplete="username">
+    <div style="height:14px"></div>
+    <label>Пароль</label>
+    <input id="lg-pass" type="password" autocomplete="current-password">
+    <div id="lg-err" class="err hide"></div>
+    <div style="height:18px"></div>
+    <button class="btn" style="width:100%;justify-content:center" id="lg-btn">Войти</button>
+    <p class="hint" style="text-align:center;margin-top:14px">
+      Забыли пароль? <a href="#" id="lg-reset" style="color:var(--gold-ink);font-weight:600">Прислать письмо на почту</a>
+    </p>
+  </div>
+</div>
+
+<!-- КАБИНЕТ -->
+<div id="app" class="hide">
+  <div class="shell">
+    <aside>
+      <div class="brand"><img src="logo.png" alt=""><div style="flex:1"><b>МирПарк</b><span id="brand-sub">Кабинет</span></div>
+        <button class="bell" type="button" title="Уведомления">🔔<span class="cnt hide"></span></button></div>
+      <nav class="menu" id="menu"></nav>
+      <div class="me">
+        <div class="ava" id="me-ava"></div>
+        <div class="who"><b id="me-name"></b><span id="me-role"></span></div>
+        <button class="btn ghost sm" id="logout" title="Выйти">Выйти</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+    <div class="content">
+      <div class="inpark hide" id="inpark">
+        <span>Вы в таксопарке <b id="inpark-name"></b> от лица владельца</span>
+        <button id="inpark-exit">К списку парков</button>
+      </div>
+      <div class="topbar">
+        <button class="btn ghost sm" id="burger">☰</button>
+        <img src="logo.png" alt=""><b>МирПарк</b>
+        <div style="flex:1"></div><button class="bell" type="button" title="Уведомления">🔔<span class="cnt hide"></span></button>
+      </div>
+      <main id="view"></main>
+    </div>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+
+<script type="module">
+// Точная версия: обновление библиотеки не сломает кабинет без нашего ведома.
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
+
+const SUPABASE_URL = 'https://owhjrnbzierkpyxhdjsj.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_nHC5kUNFfkLow5oA6Cxh0w_eINqZYpg';
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ═══ МЕЛОЧИ ════════════════════════════════════════════════════════
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const el = (t, c, h) => { const n = document.createElement(t); if (c) n.className = c; if (h != null) n.innerHTML = h; return n; };
+const esc = s => String(s ?? '').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const rub = k => (Number(k || 0) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const digits = s => String(s || '').replace(/\D/g, '');
+// «+7 900 000-00-21» — как в приложении; другие номера просто с «+».
+const phoneFmt = p => {
+  const d = digits(p);
+  if (!d) return '—';
+  return d.length === 11 && d[0] === '7' ? `+7 ${d.slice(1, 4)} ${d.slice(4, 7)}-${d.slice(7, 9)}-${d.slice(9)}` : '+' + d;
+};
+/// Российский номер к виду 7XXXXXXXXXX: «900…» и «8900…» → «7900…» (как в приложении).
+const normPhone = p => { const d = digits(p); return d.length === 10 ? '7' + d : (d.length === 11 && d[0] === '8' ? '7' + d.slice(1) : d); };
+const emailForPhone = p => `p${normPhone(p)}@mirpark.app`;
+const plateKey = v => (v || '').replace(/\s/g, '').toUpperCase();
+const LICENSE = ['A','A1','B','B1','BE','C','C1','CE','C1E','D','D1','DE','D1E','M','Tm','Tb'];
+const ORG_FORMS = { ip: 'ИП', ooo: 'ООО', ao: 'АО', other: 'Другое' };
+const INSPECT = { in_person: 'Очно', video: 'Видеоосмотр' };
+const ROLE_NAME = { director: 'директор', admin: 'владелец', dispatcher: 'диспетчер' };
+const NOUUID = '00000000-0000-0000-0000-000000000000';
+
+const dt = s => s ? new Date(s).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const dOnly = s => s ? new Date(s).toLocaleDateString('ru-RU') : '—';
+const tOnly = s => s ? new Date(s).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+function evTime(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+}
+/// Дата дд.мм.гггг → Date, иначе null.
+function parseRuDate(v) {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec((v || '').trim());
+  return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
+}
+const daysLeft = d => d ? Math.ceil((d - new Date()) / 86400000) : null;
+function soonPill(v) {
+  const left = daysLeft(v instanceof Date ? v : parseRuDate(v) || (v ? new Date(v) : null));
+  if (left == null || isNaN(left)) return '';
+  if (left < 0) return ' <span class="pill no">истёк</span>';
+  if (left <= 30) return ` <span class="pill warn">${left} дн.</span>`;
+  return '';
+}
+
+function toast(msg) {
+  const t = el('div', 'toast', esc(msg));
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+function errMsg(e) {
+  const m = String(e?.message || e).replace(/^Error:\s*/, '');
+  if (/duplicate|unique/i.test(m)) return 'Такая запись уже есть';
+  return m;
+}
+/// Запрос к базе: ошибка превращается в исключение (supabase сам не бросает).
+async function db(q) {
+  const { data, error } = await q;
+  if (error) throw error;
+  return data;
+}
+async function callApi(body) {
+  const { data, error } = await sb.functions.invoke('admin-api', { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch {}
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+function downloadCsv(name, rows) {
+  const csv = rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+  // В приложении скачивание не работает — файл отдаём приложению («Поделиться» / «Сохранить в Файлы»).
+  if (inApp()) { window.MirParkApp.postMessage('file:' + JSON.stringify({ name, mime: 'text/csv', text: '\ufeff' + csv })); return; }
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function modal(title, html) {
+  const ov = el('div', 'overlay');
+  const m = el('div', 'modal', `<h3>${esc(title)}</h3><div style="height:10px"></div>${html}`);
+  ov.appendChild(m);
+  ov.onclick = e => { if (e.target === ov) closeModal(); };
+  $('#modal-root').appendChild(ov);
+  return m;
+}
+function closeModal() { $('#modal-root').innerHTML = ''; }
+
+/// Кнопка «занята»: блокируем и пишем, что происходит; busy(b, false) — вернуть как было.
+function busy(b, on, text = 'Подождите…') {
+  if (!b) return;
+  if (on) { if (!b.dataset.label) b.dataset.label = b.textContent; b.disabled = true; b.textContent = text; }
+  else { b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; delete b.dataset.label; }
+}
+
+/// Окно с полем вместо системного prompt(). Возвращает текст или null (отмена).
+function askText(title, { label = '', value = '', ph = '', hint = '', ok = 'Сохранить', textarea = false, gen = false } = {}) {
+  return new Promise(res => {
+    const m = modal(title, `${label ? `<label>${esc(label)}</label>` : ''}
+      ${textarea ? `<textarea id="at-v" rows="3" placeholder="${esc(ph)}">${esc(value)}</textarea>`
+        : `<div class="row"><input id="at-v" value="${esc(value)}" placeholder="${esc(ph)}" autocomplete="off">${gen ? '<button class="btn ghost" id="at-gen" type="button">Придумать</button>' : ''}</div>`}
+      ${hint ? `<div class="hint">${hint}</div>` : ''}
+      <div style="height:16px"></div>
+      <div class="actions"><button class="btn ghost" id="at-no">Отмена</button><button class="btn" id="at-ok">${esc(ok)}</button></div>`);
+    const inp = $('#at-v', m);
+    setTimeout(() => inp.focus(), 50);
+    let done = false;
+    const fin = val => { if (done) return; done = true; closeModal(); res(val); };
+    $('#at-no', m).onclick = () => fin(null);
+    $('#at-ok', m).onclick = () => fin(inp.value);
+    if (gen) $('#at-gen', m).onclick = () => { inp.value = genPass(); };
+    if (!textarea) inp.onkeydown = e => { if (e.key === 'Enter') fin(inp.value); };
+    m.parentElement.onclick = e => { if (e.target === m.parentElement) fin(null); };
+  });
+}
+
+/// Новый пароль сотрудника/водителя: показать и дать скопировать, чтобы передать человеку.
+function showNewPass(who, phone, pass, title = 'Пароль изменён') {
+  const m = modal(title, `
+    <p class="muted" style="margin:0">Передайте ${esc(who)} новые данные для входа в приложение.</p>
+    <p style="margin:14px 0 0"><b>Логин:</b> ${phoneFmt(phone)}</p>
+    <div class="secret">${esc(pass)}</div>
+    <div class="actions"><button class="btn ghost" id="np-copy">Скопировать</button><button class="btn" id="np-ok">Готово</button></div>`);
+  $('#np-copy', m).onclick = async () => {
+    try { await navigator.clipboard.writeText(`МирПарк — вход в приложение\nЛогин: ${phoneFmt(phone)}\nПароль: ${pass}`); toast('Скопировано'); }
+    catch { toast('Скопируйте вручную'); }
+  };
+  $('#np-ok', m).onclick = closeModal;
+}
+
+/// Сменить пароль водителю/диспетчеру: окно с «Придумать», потом показ нового пароля.
+async function resetPassword(person) {
+  const pass = await askText('Новый пароль для входа', {
+    label: `${person.full_name || phoneFmt(person.phone)}`, ph: 'минимум 8 символов', gen: true, ok: 'Сменить пароль',
+    hint: 'Старый пароль перестанет работать. Нажмите «Придумать», чтобы система подобрала надёжный.' });
+  if (pass === null) return;
+  if (pass.trim().length < 8) return toast('Пароль минимум 8 символов');
+  try {
+    await callApi({ action: 'reset_password', user_id: person.id, password: pass.trim() });
+    showNewPass(person.full_name || 'сотруднику', person.phone, pass.trim());
+  } catch (e) { toast(errMsg(e)); }
+}
+
+/// Загрузка картинки в папку парка. Возвращает публичную ссылку.
+async function uploadImage(file, name) {
+  const path = `${MY.park_id}/${name}`;
+  await db(sb.storage.from('park').upload(path, file, { upsert: true, contentType: file.type || 'image/png' }));
+  return sb.storage.from('park').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+}
+
+// ── Поля форм ──────────────────────────────────────────────────────
+// Каждое поле несёт data-f="колонка" — так форма собирается одной функцией.
+const fIn = (f, label, v, o = {}) => `
+  <div class="${o.cls || ''}"><label>${label}</label>
+    <input data-f="${f}" value="${esc(v ?? '')}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''}
+      ${o.type ? `type="${o.type}"` : ''} ${o.id ? `id="${o.id}"` : ''} autocomplete="off">
+    ${o.hint ? `<div class="hint" ${o.hintId ? `id="${o.hintId}"` : ''}>${o.hint}</div>` : ''}</div>`;
+const fSel = (f, label, opts, v, o = {}) => `
+  <div class="${o.cls || ''}"><label>${label}</label>
+    <select data-f="${f}" ${o.id ? `id="${o.id}"` : ''}>
+      ${opts.map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(v ?? '') ? 'selected' : ''}>${esc(txt)}</option>`).join('')}
+    </select></div>`;
+const fTxt = (f, label, v, o = {}) => `
+  <div class="${o.cls || 'full'}"><label>${label}</label>
+    <textarea data-f="${f}" rows="${o.rows || 3}">${esc(v ?? '')}</textarea></div>`;
+const fChk = (f, label, v, o = {}) => `
+  <div class="${o.cls || ''}" style="display:flex;align-items:flex-end;padding-bottom:10px">
+    <label class="check"><input type="checkbox" data-f="${f}" ${v ? 'checked' : ''}> ${label}</label></div>`;
+function collect(root) {
+  const o = {};
+  $$('[data-f]', root).forEach(n => {
+    o[n.dataset.f] = n.type === 'checkbox' ? n.checked : (n.value ?? '').trim();
+  });
+  return o;
+}
+const stampBox = (id, url, label) => `
+  <div><label>${label}</label>
+    <div class="stamp" id="${id}-box">${url ? `<img src="${esc(url)}" alt="">` : '<span class="muted">не загружено</span>'}</div>
+    <input type="file" accept="image/*" id="${id}"></div>`;
+function previewOnPick(root, id) {
+  const inp = $('#' + id, root);
+  inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return;
+    $('#' + id + '-box', root).innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+  };
+}
+
+// ═══ СОСТОЯНИЕ ═════════════════════════════════════════════════════
+let ME = null;   // профиль
+let MY = {};     // ответ me(): роль, парк, нужна ли смена пароля
+let DRIVERS = [], ORGS = [], EMPS = [], CARS = [], PARK = null;
+let FG = {};   // директор: у каких парков подключён ключ ФГИС
+
+async function loadDrivers() { DRIVERS = await db(sb.rpc('admin_drivers')) || []; return DRIVERS; }
+async function loadOrgs() { ORGS = await db(sb.from('organizations').select('*').order('is_primary', { ascending: false }).order('created_at')) || []; return ORGS; }
+async function loadEmps() { EMPS = await db(sb.from('employees').select('*').order('full_name')) || []; return EMPS; }
+async function loadCars() { CARS = await db(sb.rpc('admin_vehicles')) || []; return CARS; }
+async function loadPark() { PARK = await db(sb.from('park_settings').select('*').eq('park_id', MY.park_id).maybeSingle()) || {}; return PARK; }
+const orgName = o => o ? (o.short_name || o.name || 'Без названия') : '';
+const empName = id => EMPS.find(e => e.id === id)?.full_name || '';
+/// Медик/техник неактивен или допуск истёк — а в листах его всё ещё печатают.
+const empWarn = id => {
+  const e = EMPS.find(x => x.id === id); if (!e) return '';
+  if (!e.is_active) return ' <span class="pill no">неактивен</span>';
+  if (e.valid_to && new Date(e.valid_to) < new Date()) return ' <span class="pill no">допуск истёк</span>';
+  return '';
+};
+
+// ═══ ВХОД ══════════════════════════════════════════════════════════
+$('#lg-btn').onclick = async () => {
+  const raw = $('#lg-login').value.trim();
+  const email = raw.includes('@') ? raw : emailForPhone(raw);
+  $('#lg-err').classList.add('hide');
+  if (!raw || !$('#lg-pass').value) {
+    $('#lg-err').textContent = 'Введите почту или телефон и пароль';
+    $('#lg-err').classList.remove('hide');
+    return;
+  }
+  busy($('#lg-btn'), true, 'Входим…');
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email, password: $('#lg-pass').value });
+    if (error) throw error;
+    await start();
+  } catch (e) {
+    $('#lg-err').textContent = /Invalid/i.test(errMsg(e)) ? 'Неверный логин или пароль' : errMsg(e);
+    $('#lg-err').classList.remove('hide');
+  }
+  busy($('#lg-btn'), false);
+};
+$('#lg-login').onkeydown = $('#lg-pass').onkeydown = e => { if (e.key === 'Enter') $('#lg-btn').click(); };
+$('#lg-reset').onclick = async e => {
+  e.preventDefault();
+  const raw = $('#lg-login').value.trim();
+  if (!raw.includes('@')) return toast('Введите почту в поле выше');
+  const { error } = await sb.auth.resetPasswordForEmail(raw);
+  toast(error ? errMsg(error) : 'Письмо для сброса отправлено');
+};
+// Кабинет открыт внутри приложения МирПарк (WebView): канал MirParkApp.
+const inApp = () => !!window.MirParkApp;
+$('#logout').onclick = async () => {
+  if (inApp()) { window.MirParkApp.postMessage('logout'); return; }   // выход делает приложение
+  await sb.auth.signOut(); location.hash = ''; location.reload();
+};
+// Обновился токен — передаём приложению, чтобы сессии не разошлись.
+sb.auth.onAuthStateChange((ev, session) => {
+  if (inApp() && session && ev === 'TOKEN_REFRESHED') {
+    try { window.MirParkApp.postMessage('session:' + JSON.stringify(session)); } catch {}
+  }
+});
+$('#inpark-exit').onclick = async () => {
+  const { error } = await sb.rpc('director_view_park', { p_park: null });
+  if (error) return toast(errMsg(error));
+  location.hash = '#/parks'; location.reload();
+};
+$('#burger').onclick = () => document.body.classList.add('menu-open');
+$('#scrim').onclick = () => document.body.classList.remove('menu-open');
+
+const isDirOutside = () => ME?.role === 'director' && !MY.viewing_park;
+const isOwner = () => ME?.role === 'admin' || !!MY.viewing_park;
+
+async function start() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return;
+  const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (!prof || !['director', 'admin', 'dispatcher'].includes(prof.role)) {
+    await sb.auth.signOut();
+    $('#lg-err').textContent = 'У этого аккаунта нет доступа в кабинет';
+    $('#lg-err').classList.remove('hide');
+    return;
+  }
+  ME = prof;
+  MY = (await sb.rpc('me')).data || {};
+  if (MY.must_change_password) return askNewPassword();
+
+  $('#login').classList.add('hide');
+  $('#app').classList.remove('hide');
+  const name = prof.full_name || prof.email || 'Сотрудник';
+  $('#me-name').textContent = name;
+  $('#me-ava').textContent = name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  $('#me-role').textContent = ROLE_NAME[prof.role] || prof.role;
+  $('#brand-sub').textContent = MY.park_name || (prof.role === 'director' ? 'Директор сервиса' : 'Кабинет');
+  if (MY.viewing_park) {
+    $('#inpark').classList.remove('hide');
+    $('#inpark-name').textContent = MY.park_name || '';
+  }
+  buildMenu();
+  startBell();
+
+  if (isDirOutside()) {
+    if (!location.hash.startsWith('#/parks')) location.hash = '#/parks';
+    return route();
+  }
+  try { await Promise.all([loadDrivers(), loadOrgs(), loadEmps(), loadCars()]); }
+  catch (e) { toast(errMsg(e)); }
+  // Парк только что заведён: сначала организация.
+  if (!ORGS.length) {
+    toast('Начните с организации: без реквизитов путевой лист не выпустить');
+    if (!location.hash.startsWith('#/orgs')) location.hash = '#/orgs/new';
+  }
+  route();
+}
+
+// ═══ УВЕДОМЛЕНИЯ (колокольчик) ═════════════════════════════════════
+// ДТП, обращения водителей, незакрытые смены, балансы, документы — из таблицы
+// notifications (их создаёт база). Проверяем раз в минуту.
+const NTF_IC = { accident: '💥', dispute: '⚖️', waybill_unclosed: '⏱', driver_balance_empty: '💳',
+  docs_summary: '📅', owner_activated: '✅', first_waybill: '📄' };
+let NTF = [], bellTimer = null;
+async function loadBell() {
+  try {
+    NTF = await db(sb.from('notifications').select('id,kind,urgent,title,body,data,created_at,read_at')
+      .order('created_at', { ascending: false }).limit(40)) || [];
+  } catch { NTF = []; }
+  const n = NTF.filter(x => !x.read_at).length;
+  $$('.bell .cnt').forEach(c => { c.textContent = n > 99 ? '99+' : n; c.classList.toggle('hide', !n); });
+  document.title = (n ? `(${n}) ` : '') + 'МирПарк — кабинет';
+}
+function startBell() {
+  $$('.bell').forEach(b => b.onclick = openBell);
+  loadBell();
+  clearInterval(bellTimer);
+  bellTimer = setInterval(() => { if (!document.hidden) loadBell(); }, 60000);
+}
+async function openBell() {
+  await loadBell();
+  const m = modal('Уведомления', NTF.length ? `<div style="display:grid;gap:8px;max-height:60vh;overflow:auto">${NTF.map((x, i) => `
+      <div class="ntf ${x.read_at ? '' : 'unread'}" data-i="${i}">
+        <div class="ic">${NTF_IC[x.kind] || '🔔'}</div>
+        <div style="flex:1;min-width:0"><b${x.urgent ? ' style="color:var(--red)"' : ''}>${esc(x.title)}</b>
+          <div class="muted" style="font-size:13px;margin-top:2px">${esc(x.body)}</div>
+          <div class="hint" style="margin:4px 0 0">${dt(x.created_at)}</div></div></div>`).join('')}</div>`
+    : '<p class="muted" style="margin:0">Пока ничего нет. Здесь появятся ДТП, обращения водителей, незакрытые смены, закончившиеся балансы и истекающие документы.</p>');
+  $$('.ntf', m).forEach(e => e.onclick = () => {
+    const r = NTF[+e.dataset.i]?.data?.route || '';
+    closeModal();
+    if (r.startsWith('#/')) location.hash = isDirOutside() && !r.startsWith('#/parks') ? '#/parks' : r;
+  });
+  if (NTF.some(x => !x.read_at)) {
+    try { await sb.rpc('mark_notifications_read'); } catch { /* не критично */ }
+    loadBell();
+  }
+}
+
+/// Обязательная смена временного пароля при первом входе.
+function askNewPassword() {
+  $('#login').classList.add('hide');
+  const m = modal('Придумайте пароль', `
+    <p class="muted" style="margin:0 0 16px">Вы вошли по временному паролю. Задайте постоянный — он нужен для всех следующих входов.</p>
+    <label>Новый пароль</label><input id="np1" type="password" autocomplete="new-password" placeholder="минимум 8 символов">
+    <div style="height:12px"></div>
+    <label>Повторите</label><input id="np2" type="password" autocomplete="new-password">
+    <div id="np-err" class="err hide"></div>
+    <div style="height:18px"></div>
+    <button class="btn" style="width:100%;justify-content:center" id="np-save">Сохранить и войти</button>`);
+  m.parentElement.onclick = null; // мимо не закрыть
+  const err = t => { $('#np-err', m).textContent = t; $('#np-err', m).classList.remove('hide'); };
+  $('#np-save', m).onclick = async () => {
+    const a = $('#np1', m).value, b = $('#np2', m).value;
+    if (a.length < 8) return err('Пароль минимум 8 символов');
+    if (a !== b) return err('Пароли не совпадают');
+    busy($('#np-save', m), true, 'Сохраняю…');
+    try {
+      await callApi({ action: 'change_own_password', password: a });
+      // Сервер закрывает прежний вход после смены пароля — входим заново с новым.
+      const email = (await sb.auth.getSession()).data.session?.user?.email || ME?.email;
+      if (email) await sb.auth.signInWithPassword({ email, password: a }).catch(() => {});
+      closeModal(); toast('Пароль сохранён'); await start();
+    } catch (e) { busy($('#np-save', m), false); err(errMsg(e)); }
+  };
+}
+
+// ═══ МЕНЮ (как в ПроПарке) ════════════════════════════════════════
+function menuConfig() {
+  if (isDirOutside()) return [
+    { grp: 'Директор' },
+    { ic: '🏢', t: 'Таксопарки', h: '#/parks' },
+  ];
+  return [
+    { ic: '🏠', t: 'Сводка', h: '#/' },
+    { grp: 'Основное' },
+    { ic: '👤', t: 'Водители', key: 'drivers', sub: [['Все водители', '#/drivers'], ['Добавить водителя', '#/drivers/new']] },
+    { ic: '🏛', t: 'Организации', key: 'orgs', sub: [['Все организации', '#/orgs'], ['Добавить организацию', '#/orgs/new']] },
+    { ic: '🩺', t: 'Сотрудники', key: 'employees', sub: [['Все сотрудники', '#/employees'], ['Добавить сотрудника', '#/employees/new']] },
+    { ic: '🚕', t: 'Автомобили', key: 'vehicles', sub: [['Все автомобили', '#/vehicles'], ['Добавить автомобиль', '#/vehicles/new']] },
+    { ic: '📥', t: 'Импорт из файла', h: '#/import' },
+    { ic: '💥', t: 'ДТП', h: '#/accidents' },
+    { grp: 'Отчёты' },
+    { ic: '📄', t: 'Путевые листы', h: '#/reports/waybills' },
+    { ic: '📅', t: 'Истекающие документы', h: '#/reports/expiring' },
+    { ic: '⏱', t: 'Незакрытые смены', h: '#/reports/shifts' },
+    { ic: '💳', t: 'Платежи', h: '#/reports/payments' },
+    { ic: '💤', t: 'Неактивные водители', h: '#/reports/inactive' },
+    { ic: '⚖️', t: 'Споры по данным ЭПЛ', h: '#/reports/disputes' },
+    { ic: '🪪', t: 'Карточки фрахтовщика', h: '#/reports/cards' },
+    { ic: '🧾', t: 'Журнал действий', h: '#/reports/audit' },
+    { grp: 'Управление' },
+    { ic: '⚙️', t: 'Настройки парка', h: '#/settings' },
+    ...(isOwner() ? [{ ic: '🎧', t: 'Диспетчеры', h: '#/staff' }] : []),
+    { grp: 'Коммуникации' },
+    { ic: '🔔', t: 'Push-уведомления', h: '#/push' },
+    { ic: '📣', t: 'Объявления', h: '#/announcements' },
+  ];
+}
+const OPEN = new Set(JSON.parse((() => { try { return localStorage.getItem('mp_menu') || '["drivers"]'; } catch { return '["drivers"]'; } })()));
+function buildMenu() {
+  const box = $('#menu');
+  box.innerHTML = '';
+  menuConfig().forEach(it => {
+    if (it.grp) return box.appendChild(el('div', 'grp', esc(it.grp)));
+    if (!it.sub) {
+      const a = el('a', 'mi', `<span class="ic">${it.ic}</span>${esc(it.t)}`);
+      a.href = it.h; a.dataset.h = it.h;
+      return box.appendChild(a);
+    }
+    const b = el('button', 'mi' + (OPEN.has(it.key) ? ' open' : ''), `<span class="ic">${it.ic}</span>${esc(it.t)}<span class="car">▶</span>`);
+    const sub = el('div', 'sub' + (OPEN.has(it.key) ? '' : ' hide'));
+    it.sub.forEach(([t, h]) => { const a = el('a', 'mi', esc(t)); a.href = h; a.dataset.h = h; sub.appendChild(a); });
+    b.onclick = () => {
+      OPEN.has(it.key) ? OPEN.delete(it.key) : OPEN.add(it.key);
+      b.classList.toggle('open'); sub.classList.toggle('hide');
+      try { localStorage.setItem('mp_menu', JSON.stringify([...OPEN])); } catch {}
+    };
+    box.append(b, sub);
+  });
+}
+function markMenu(hash) {
+  const h = (hash || '#/').split('?')[0];
+  let best = null;
+  $$('#menu a[data-h]').forEach(a => {
+    a.classList.remove('on');
+    const k = a.dataset.h;
+    const hit = k === h || (k !== '#/' && h.startsWith(k + '/') && !h.endsWith('/new'));
+    if (hit && (!best || k.length > best.dataset.h.length)) best = a;
+  });
+  best?.classList.add('on');
+}
+
+// ═══ МАРШРУТЫ ══════════════════════════════════════════════════════
+const ROUTES = [
+  [/^#\/?$/, () => pageDashboard()],
+  [/^#\/drivers(?:\?f=(\w+))?$/, m => pageDrivers(m[1])],
+  [/^#\/drivers\/new$/, () => pageDriverForm(null)],
+  [/^#\/drivers\/([\w-]+)\/edit$/, m => pageDriverForm(m[1])],
+  [/^#\/drivers\/([\w-]+)$/, m => pageDriver(m[1])],
+  [/^#\/orgs$/, () => pageOrgs()],
+  [/^#\/orgs\/new$/, () => pageOrgForm(null)],
+  [/^#\/orgs\/([\w-]+)$/, m => pageOrgForm(m[1])],
+  [/^#\/employees$/, () => pageEmployees()],
+  [/^#\/employees\/new$/, () => pageEmpForm(null)],
+  [/^#\/employees\/([\w-]+)$/, m => pageEmpForm(m[1])],
+  [/^#\/vehicles$/, () => pageVehicles()],
+  [/^#\/vehicles\/new$/, () => pageCarForm(null)],
+  [/^#\/vehicles\/([\w-]+)$/, m => pageCarForm(m[1])],
+  [/^#\/reports\/waybills$/, () => pageWaybills()],
+  [/^#\/reports\/expiring$/, () => pageExpiring()],
+  [/^#\/reports\/shifts$/, () => pageShifts()],
+  [/^#\/reports\/payments$/, () => pagePayments()],
+  [/^#\/reports\/inactive$/, () => pageInactive()],
+  [/^#\/reports\/audit$/, () => pageAudit()],
+  [/^#\/reports\/disputes$/, () => pageDisputes()],
+  [/^#\/reports\/cards$/, () => pageCards()],
+  [/^#\/import$/, () => pageImport()],
+  [/^#\/accidents$/, () => pageAccidents()],
+  [/^#\/settings$/, () => pageSettings()],
+  [/^#\/staff$/, () => pageStaff()],
+  [/^#\/push$/, () => pagePush()],
+  [/^#\/announcements$/, () => pageAnnouncements()],
+  [/^#\/parks$/, () => pageParks()],
+];
+async function route() {
+  if (!ME) return;
+  document.body.classList.remove('menu-open');
+  closeModal();
+  let h = location.hash || '#/';
+  if (isDirOutside() && !h.startsWith('#/parks')) { location.hash = '#/parks'; return; }
+  if (!isDirOutside() && h.startsWith('#/parks')) { location.hash = '#/'; return; }
+  markMenu(h);
+  const v = $('#view');
+  v.innerHTML = '<p class="muted">Загрузка…</p>';
+  for (const [re, fn] of ROUTES) {
+    const m = h.match(re);
+    if (m) {
+      try { await fn(m); } catch (e) { v.innerHTML = `<div class="card"><b>Не удалось открыть раздел</b><p class="err">${esc(errMsg(e))}</p></div>`; }
+      window.scrollTo(0, 0);
+      return;
+    }
+  }
+  v.innerHTML = '<div class="card">Раздел не найден. <a href="#/" style="color:var(--gold-ink)">На главную</a></div>';
+}
+window.addEventListener('hashchange', route);
+
+const head = (title, right = '', crumbs = '') => `
+  ${crumbs ? `<div class="crumbs">${crumbs}</div>` : ''}
+  <div class="head"><h1>${title}</h1><div class="sp"></div>${right ? `<div class="hr row wrap">${right}</div>` : ''}</div>`;
+const crumb = (...parts) => parts.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : esc(t)).join(' / ');
+
+/// Таблица со страницами по 25 строк.
+function pagedTable(box, cols, rows, render, empty = 'Ничего не найдено', per = 25) {
+  let page = 0;
+  const draw = () => {
+    const pages = Math.max(1, Math.ceil(rows.length / per));
+    page = Math.min(page, pages - 1);
+    const slice = rows.slice(page * per, page * per + per);
+    box.innerHTML = `
+      <div class="tbl"><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead>
+      <tbody>${slice.length ? '' : `<tr><td class="empty" colspan="${cols.length}">${empty}</td></tr>`}</tbody></table></div>
+      ${pages > 1 ? `<div class="pager">${rows.length} шт. · стр. ${page + 1} из ${pages}
+        <button class="btn ghost sm" data-p="-1" ${page ? '' : 'disabled'}>Назад</button>
+        <button class="btn ghost sm" data-p="1" ${page < pages - 1 ? '' : 'disabled'}>Вперёд</button></div>` : ''}`;
+    const tb = $('tbody', box);
+    slice.forEach(r => tb.appendChild(render(r)));
+    $$('[data-p]', box).forEach(b => b.onclick = () => { page += +b.dataset.p; draw(); });
+  };
+  draw();
+}
+const trClick = (html, href) => {
+  const tr = el('tr', href ? 'click' : null, html);
+  if (href) tr.onclick = e => { if (!e.target.closest('button,a')) location.hash = href; };
+  return tr;
+};
+
+// ═══ СВОДКА ════════════════════════════════════════════════════════
+let PERIOD = 'week';
+function deltaHtml(cur, prev) {
+  if (!prev || !cur) return '';
+  const pct = (cur - prev) / prev * 100;
+  if (Math.abs(pct) < 0.5) return '';
+  const up = pct > 0;
+  return `<div class="delta ${up ? 'up' : 'down'}">${up ? '↗' : '↘'} ${Math.abs(pct).toFixed(1).replace('.', ',')} %</div>`;
+}
+async function pageDashboard() {
+  // свежие списки — для «Первых шагов»
+  const [d] = await Promise.all([db(sb.rpc('admin_dashboard', { p_period: PERIOD })),
+    loadOrgs().catch(() => {}), loadEmps().catch(() => {}), loadCars().catch(() => {}), loadDrivers().catch(() => {}),
+    loadPark().catch(() => {})]);
+  const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const v = $('#view');
+  v.innerHTML = head(`Сводка <span class="muted" style="font-size:13px;font-weight:400">данные на ${now}</span>`,
+    `<div class="seg" id="seg">${[['today', 'Сегодня'], ['week', 'Неделя'], ['month', 'Месяц']]
+      .map(([k, t]) => `<button data-p="${k}" class="${k === PERIOD ? 'on' : ''}">${t}</button>`).join('')}</div>`) + `
+    ${firstSteps()}
+    <div class="alerts">
+      ${d.open_overdue ? `<a class="alert red" href="#/reports/shifts">⏱ Смены не закрыты вовремя <b>${d.open_overdue}</b></a>` : ''}
+      ${d.expiring_docs ? `<a class="alert" href="#/reports/expiring">⚠️ Истекают документы за 30 дней <b>${d.expiring_docs}</b></a>` : ''}
+      ${d.low_balance ? `<a class="alert" href="#/drivers?f=low">🪫 Кончается баланс <b>${d.low_balance}</b></a>` : ''}
+    </div>
+    <div class="kpis">
+      <a class="card kpi" href="#/reports/waybills"><div class="l">🚖 Смены на линии</div><div class="v">${d.active_now ?? 0}</div><div class="delta muted">сейчас</div></a>
+      <a class="card kpi" href="#/reports/payments"><div class="l">💳 Пополнения</div><div class="v">${rub(d.topups)}</div>${deltaHtml(d.topups, d.topups_prev)}</a>
+      <a class="card kpi" href="#/reports/waybills"><div class="l">📄 ЭПЛ</div><div class="v">${(d.epl ?? 0).toLocaleString('ru-RU')}</div>${deltaHtml(d.epl, d.epl_prev)}</a>
+      <a class="card kpi" href="#/reports/payments"><div class="l">📈 Выручка с ЭПЛ</div><div class="v">${rub(d.revenue)}</div>${deltaHtml(d.revenue, d.revenue_prev)}</a>
+    </div>
+    <div class="minis">
+      <a class="mini" href="#/drivers"><b>${d.drivers ?? 0}</b><span>водителей</span></a>
+      <div class="mini"><b>${d.new_drivers ?? 0}</b><span>новых за период</span></div>
+      <a class="mini" href="#/vehicles"><b>${d.vehicles ?? 0}</b><span>автомобилей</span></a>
+      <div class="mini"><b>${rub(d.total_balance)}</b><span>на балансах водителей</span></div>
+      <div class="mini"><b>${d.blocked ?? 0}</b><span>заблокировано</span></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3 style="margin:0">ЭПЛ за две недели</h3><div class="muted" style="font-size:12px">штуки по дням</div>
+      <div class="chart" id="chart"></div><div class="chart-x" id="chart-x"></div>
+    </div>
+    <div class="feeds" id="feeds"></div>`;
+  $('#seg').onclick = e => {
+    const b = e.target.closest('button'); if (!b || b.dataset.p === PERIOD) return;
+    PERIOD = b.dataset.p;
+    $$('#seg button').forEach(x => x.classList.toggle('on', x === b));
+    $$('.kpis, .minis').forEach(x => x.style.opacity = '.45');   // видно, что пересчитывается
+    pageDashboard().catch(err => toast(errMsg(err)));
+  };
+
+  const series = d.series || [];
+  const max = Math.max(1, ...series.map(x => x.n));
+  $('#chart').innerHTML = series.map((x, i) => `
+    <div class="bar ${i === series.length - 1 ? 'last' : ''}" title="${dOnly(x.d)}: ${x.n}">
+      ${x.n ? `<b>${x.n}</b>` : ''}<i style="height:${Math.max(2, Math.round(x.n / max * 100))}%"></i></div>`).join('');
+  const dd = s => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+  $('#chart-x').innerHTML = series.length ? `<span>${dd(series[0].d)}</span><span>${dd(series[series.length - 1].d)}</span>` : '';
+
+  const feed = (title, href, rows) => `<div class="card feed"><h3><a href="${href}">${title}</a></h3>${rows.join('') || '<p class="muted" style="padding:0 18px">Пока пусто</p>'}</div>`;
+  const row = (uid, name, sub, time, amount) => `
+    <div class="frow" data-driver="${esc(uid)}"><div><div class="n">${esc(name || 'Без имени')}</div>
+      ${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div>
+      <div class="t">${amount ? `<b>${amount}</b>` : ''}${evTime(time)}</div></div>`;
+  $('#feeds').innerHTML =
+    feed('Последние водители', '#/drivers', (d.recent_drivers || []).map(x => row(x.id, x.name, x.phone ? '+' + x.phone : '', x.at))) +
+    feed('Последние ЭПЛ', '#/reports/waybills', (d.recent_waybills || []).map(w => row(w.user_id, w.name, `№${w.number} · ${w.open ? 'открыт' : 'закрыт'}`, w.at))) +
+    feed('Последние пополнения', '#/reports/payments', (d.recent_topups || []).map(o => row(o.user_id, o.name, o.note || 'пополнение', o.at, rub(o.amount))));
+  $('#feeds').onclick = e => { const r = e.target.closest('.frow'); if (r?.dataset.driver) location.hash = '#/drivers/' + r.dataset.driver; };
+}
+
+/// Чек-лист для нового парка: что осталось сделать, чтобы водители выпускали листы.
+/// Пропадает, когда всё готово.
+function firstSteps() {
+  const org = ORGS.find(o => o.is_primary) || ORGS[0];
+  const medic = org && EMPS.find(e => e.id === org.medic_id), tech = org && EMPS.find(e => e.id === org.tech_id);
+  const steps = [
+    [!!org, 'Организация с реквизитами', 'ИП или ООО, от имени которого выпускаются листы', org ? '#/orgs/' + org.id : '#/orgs/new'],
+    [!!(medic && tech), 'Медик и техник', 'назначьте их в организации', org ? '#/orgs/' + org.id : '#/employees/new'],
+    [CARS.length > 0, 'Машины в гараже', 'по одной или списком через импорт', '#/vehicles/new'],
+    [DRIVERS.length > 0, 'Водители', 'с телефоном и паролем для входа в приложение', '#/drivers/new'],
+    [DRIVERS.some(d => d.balance_kopecks > 0), 'Баланс водителям', 'выпуск листа списывает деньги с баланса', '#/drivers'],
+    [Array.isArray(PARK?.contacts) && PARK.contacts.length > 0, 'Контакты для водителей', 'номер поддержки в приложении и при сбросе пароля', '#/settings'],
+  ];
+  const left = steps.filter(x => !x[0]).length;
+  if (!left) return '';
+  return `<div class="card" style="margin-bottom:14px;border-color:#f6dfa0">
+    <h3 style="margin:0 0 4px">Первые шаги <span class="muted" style="font-size:13px;font-weight:400">· осталось ${left} из ${steps.length}</span></h3>
+    <p class="hint" style="margin:0 0 10px">Пройдите по пунктам — и водители смогут выпускать путевые листы.</p>
+    <div style="display:grid;gap:6px">${steps.map(([ok, t, sub, h]) => `
+      <a href="${h}" class="row" style="padding:8px 10px;border-radius:10px;background:${ok ? 'transparent' : '#fffaf0'}">
+        <span style="font-size:16px">${ok ? '✅' : '⬜'}</span>
+        <span><b style="${ok ? 'color:var(--muted);text-decoration:line-through' : ''}">${t}</b>
+          <span class="muted" style="font-size:12px"> — ${sub}</span></span>
+        ${ok ? '' : '<span class="sp"></span><span style="color:var(--gold-ink);font-weight:600;font-size:13px">Сделать →</span>'}</a>`).join('')}
+    </div></div>`;
+}
+
+// ═══ ВОДИТЕЛИ ══════════════════════════════════════════════════════
+async function pageDrivers(filter = '') {
+  await Promise.all([loadDrivers(), loadOrgs(), loadPark().catch(() => {})]);
+  const lowLimit = (PARK?.price_per_epl_kopecks ?? 100) * 3;   // как «Кончается баланс» на Сводке
+  const v = $('#view');
+  v.innerHTML = head('Водители', `<a class="btn" href="#/drivers/new">+ Добавить водителя</a>`) + `
+    <div class="toolbar">
+      <input id="q" placeholder="Поиск по ФИО, телефону или госномеру…">
+      <select id="f-org"><option value="">Все организации</option>
+        ${ORGS.map(o => `<option value="${o.id}">${esc(orgName(o))}</option>`).join('')}<option value="none">Без организации</option></select>
+      <select id="f-st"><option value="">Любой статус</option><option value="ok">Активные</option><option value="blocked">Заблокированные</option><option value="low">Кончается баланс</option></select>
+    </div><div id="list"></div>`;
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase(), org = $('#f-org').value, st = $('#f-st').value;
+    const rows = DRIVERS.filter(d =>
+      (!q || (d.full_name || '').toLowerCase().includes(q) || (d.phone || '').includes(digits(q) || q) || (d.plate || '').toLowerCase().includes(q)) &&
+      (!org || (org === 'none' ? !d.organization_id : d.organization_id === org)) &&
+      (!st || (st === 'blocked' ? d.is_blocked : st === 'ok' ? !d.is_blocked : d.balance_kopecks < lowLimit)));
+    pagedTable($('#list'), ['ФИО', 'Телефон', 'Организация', 'Автомобиль', 'Баланс', 'Медосмотр', 'Статус', 'Создан', ''], rows, d => {
+      const tr = trClick(`
+        <td><b>${esc(d.full_name || 'Без имени')}</b></td>
+        <td>${phoneFmt(d.phone)}</td>
+        <td>${esc(d.org_name || '—')}</td>
+        <td>${esc(d.plate || '—')}</td>
+        <td style="font-weight:700;color:${d.balance_kopecks > 0 ? 'var(--green)' : 'var(--red)'}">${rub(d.balance_kopecks)}</td>
+        <td>${d.med_required === false ? '<span class="pill">не нужен</span>' : '<span class="pill ok">обязателен</span>'}</td>
+        <td><span class="pill ${d.is_blocked ? 'no' : 'ok'}">${d.is_blocked ? 'заблокирован' : 'активен'}</span></td>
+        <td class="muted">${dOnly(d.created_at)}</td>
+        <td style="text-align:right"><button class="btn ghost sm">Пополнить</button></td>`, '#/drivers/' + d.id);
+      $('button', tr).onclick = () => changeBalance(d, true, () => pageDrivers());
+      return tr;
+    }, DRIVERS.length ? 'Никого не нашли — измените поиск или фильтры' : 'Водителей пока нет. Нажмите <a href="#/drivers/new" style="color:var(--gold-ink);font-weight:600">«+ Добавить водителя»</a> или загрузите списком через <a href="#/import" style="color:var(--gold-ink);font-weight:600">«Импорт из файла»</a>.');
+  };
+  $('#q').oninput = $('#f-org').onchange = $('#f-st').onchange = draw;
+  if (filter) $('#f-st').value = filter;
+  draw();
+}
+
+function changeBalance(d, credit, after) {
+  const m = modal(credit ? 'Пополнить баланс' : 'Списать с баланса', `
+    <p class="muted" style="margin:0 0 14px">${esc(d.full_name || phoneFmt(d.phone))} · сейчас ${rub(d.balance_kopecks)}</p>
+    <label>Сумма, ₽</label><input id="bl-sum" type="number" min="1" value="${credit ? 100 : ''}">
+    <div style="height:12px"></div>
+    <label>Комментарий</label><input id="bl-note" value="${credit ? 'Пополнение от партнёра' : 'Корректировка парком'}">
+    <div style="height:18px"></div>
+    <div class="actions"><button class="btn ghost" id="bl-no">Отмена</button><button class="btn" id="bl-ok">${credit ? 'Пополнить' : 'Списать'}</button></div>`);
+  $('#bl-no', m).onclick = closeModal;
+  $('#bl-ok', m).onclick = async () => {
+    const n = Math.round(parseFloat($('#bl-sum', m).value || '0') * 100);
+    if (!n || n <= 0) return toast('Укажите сумму');
+    $('#bl-ok', m).disabled = true;
+    try {
+      await db(sb.rpc('admin_topup', { p_user: d.id, p_kopecks: credit ? n : -n, p_note: $('#bl-note', m).value.trim() }));
+      closeModal(); toast(credit ? `Пополнено на ${rub(n)}` : `Списано ${rub(n)}`); after?.();
+    } catch (e) { $('#bl-ok', m).disabled = false; toast(errMsg(e)); }
+  };
+}
+
+// ── Карточка водителя: сверху данные, ниже вкладки ─────────────────
+async function pageDriver(id) {
+  await Promise.all([loadOrgs(), loadCars()]);
+  const p = await db(sb.from('profiles').select('*').eq('id', id).maybeSingle());
+  if (!p) throw new Error('Водитель не найден');
+  const car = CARS.find(c => c.user_id === id);
+  const org = ORGS.find(o => o.id === p.organization_id);
+  const kv = rows => `<dl class="kv">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val || '—'}</dd>`).join('')}</dl>`;
+  const v = $('#view');
+  v.innerHTML = head(`${esc(p.full_name || 'Без имени')} <span class="pill ${p.is_blocked ? 'no' : 'ok'}" style="vertical-align:middle">${p.is_blocked ? 'заблокирован' : 'активен'}</span>`, `
+      <button class="btn" id="d-add">Пополнить</button>
+      <button class="btn ghost" id="d-sub">Списать</button>
+      <a class="btn ghost" href="#/drivers/${id}/edit">Редактировать</a>
+      <button class="btn ghost" id="d-more">⋯</button>`,
+    crumb(['Водители', '#/drivers'], [p.full_name || 'Карточка'])) + `
+    <div class="info">
+      <div class="card"><h3>Основная информация</h3>${kv([
+        ['Организация', org ? `<a href="#/orgs/${org.id}" style="color:var(--gold-ink)">${esc(orgName(org))}</a>` : ''],
+        ['Автомобиль', car ? `<a href="#/vehicles/${car.id}" style="color:var(--gold-ink)">${esc([car.brand_model, car.plate].filter(Boolean).join(' · '))}</a>` : ''],
+        ['Табельный номер', esc(p.tabel_number)],
+        ['Идентификатор', esc(p.driver_ext_id)],
+        ['Дата рождения', esc(p.birth_date)],
+        ['ВУ', esc([p.license_series_number, p.license_class && 'кат. ' + p.license_class].filter(Boolean).join(' · '))],
+        ['ВУ действует до', esc(p.license_expiry) + soonPill(p.license_expiry)],
+        ['Медосмотр', p.med_required === false ? 'снят с водителя' : `по организации · ${INSPECT[p.inspection_mode] || 'способ как в организации'}`],
+      ])}</div>
+      <div class="card"><h3>Контакты и баланс</h3>${kv([
+        ['Телефон (логин)', phoneFmt(p.phone)],
+        ['Доп. телефон', p.phone2 ? phoneFmt(p.phone2) : ''],
+        ['Email', /@mirpark\.app$/i.test(p.email || '') ? '—' : esc(p.email)],   // служебная почта входа по телефону — не настоящая
+        ['Баланс', `<span style="font-size:18px;color:${p.balance_kopecks > 0 ? 'var(--green)' : 'var(--red)'}">${rub(p.balance_kopecks)}</span>`],
+        ['Создан', dOnly(p.created_at)],
+        ['Примечание', esc(p.note)],
+      ])}</div>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-t="epl" class="on">ЭПЛ</button><button data-t="bal">Баланс</button>
+      <button data-t="log">Журналы</button><button data-t="docs">Документы</button>
+    </div>
+    <div id="tab"></div>`;
+  const back = () => pageDriver(id);
+  $('#d-add').onclick = () => changeBalance(p, true, back);
+  $('#d-sub').onclick = () => changeBalance(p, false, back);
+  $('#d-more').onclick = () => driverActions(p);
+
+  const tabs = {
+    async epl(box) {
+      const rows = await db(sb.rpc('admin_waybills', { p_user: id, p_limit: 500 })) || [];
+      pagedTable(box, ['Номер', 'Выезд', 'Действует до', 'Автомобиль', 'Одометр', 'Статус', ''], rows, w => {
+        const tr = el('tr', 'click', wbCells(w) + '<td style="text-align:right"><button class="btn ghost sm">Открыть</button></td>');
+        tr.onclick = () => openWaybill(w);
+        return tr;
+      }, 'Путевых листов ещё не было');
+    },
+    async bal(box) {
+      const rows = await db(sb.from('balance_ops').select('*').eq('user_id', id).order('at', { ascending: false }).limit(500)) || [];
+      pagedTable(box, ['Дата', 'Операция', 'Сумма', 'Комментарий'], rows, o => el('tr', null, `
+        <td class="muted">${dt(o.at)}</td><td>${esc(o.title)}</td>
+        <td style="font-weight:700;color:${o.amount_kopecks > 0 ? 'var(--green)' : 'var(--red)'}">${o.amount_kopecks > 0 ? '+' : ''}${rub(o.amount_kopecks)}</td>
+        <td class="muted">${esc(o.note)}</td>`), 'Операций нет');
+    },
+    async log(box) {
+      const rows = await db(sb.from('audit_log').select('*').eq('target_id', id).order('at', { ascending: false }).limit(300)) || [];
+      pagedTable(box, ['Когда', 'Кто', 'Действие'], rows, a => el('tr', null, `
+        <td class="muted">${dt(a.at)}</td><td><b>${esc(a.actor_name)}</b></td><td>${esc(a.title)}</td>`), 'Записей нет');
+    },
+    async docs(box) {
+      const r = (t, num, issued, until) => `<tr><td><b>${t}</b></td><td>${esc(num || '—')}</td><td>${esc(issued || '—')}</td><td>${esc(until || '—')}${until ? soonPill(until) : ''}</td></tr>`;
+      box.innerHTML = `<div class="tbl"><table><thead><tr><th>Документ</th><th>Номер</th><th>Выдан</th><th>Действует до</th></tr></thead><tbody>
+        ${r('Водительское удостоверение', p.license_series_number, p.license_issue_date, p.license_expiry)}
+        ${r(p.id_doc_type || 'Паспорт', [p.passport_series, p.passport_number].filter(Boolean).join(' '), [p.passport_issue_date, p.passport_issued_by].filter(Boolean).join(', '), '')}
+        ${r('Полис ОМС', p.oms_policy, [p.oms_issue_date, p.oms_insurer].filter(Boolean).join(', '), '')}
+        ${r('СНИЛС', p.snils, '', '')}
+        ${r('ИНН', p.driver_inn, '', '')}
+        ${car ? r('ОСАГО (' + esc(car.plate) + ')', '', '', car.osago_expiry) : ''}
+        ${car ? r('ОСГОП (' + esc(car.plate) + ')', car.osgop, '', car.osgop_expiry) : ''}
+        ${car ? r('Диагностическая карта', '', '', car.diagnostic_expiry) : ''}
+      </tbody></table></div>`;
+    },
+  };
+  const open = async t => {
+    $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    const box = $('#tab'); box.innerHTML = '<p class="muted">Загрузка…</p>';
+    try { await tabs[t](box); } catch (e) { box.innerHTML = `<p class="err">${esc(errMsg(e))}</p>`; }
+  };
+  $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) open(b.dataset.t); };
+  open('epl');
+}
+
+function driverActions(p) {
+  const m = modal('Действия', `
+    <div style="display:grid;gap:8px">
+      <button class="btn ghost" id="a-pass">Сменить пароль входа</button>
+      <button class="btn ghost" id="a-block">${p.is_blocked ? 'Разблокировать' : 'Заблокировать'}</button>
+      <button class="btn danger" id="a-del">Удалить водителя</button>
+    </div>`);
+  $('#a-pass', m).onclick = () => { closeModal(); resetPassword(p); };
+  $('#a-block', m).onclick = async () => {
+    if (!p.is_blocked && !confirm('Заблокировать водителя? Он не сможет выпускать путевые листы, пока вы его не разблокируете.')) return;
+    busy($('#a-block', m), true);
+    try {
+      await db(sb.rpc('admin_set_blocked', { p_user: p.id, p_blocked: !p.is_blocked }));
+      closeModal(); toast(p.is_blocked ? 'Доступ открыт' : 'Водитель заблокирован'); pageDriver(p.id);
+    } catch (e) { busy($('#a-block', m), false); toast(errMsg(e)); }
+  };
+  $('#a-del', m).onclick = async () => {
+    if (!confirm('Удалить водителя? Удалить можно только того, у кого ещё не было путевых листов — иначе заблокируйте его. Закреплённая машина останется в гараже свободной. Отменить нельзя.')) return;
+    try { await callApi({ action: 'delete_driver', user_id: p.id }); closeModal(); toast('Водитель удалён'); location.hash = '#/drivers'; }
+    catch (e) { toast(errMsg(e)); }
+  };
+}
+
+// ── Форма водителя (создание и правка) ─────────────────────────────
+async function pageDriverForm(id) {
+  await Promise.all([loadOrgs(), loadCars()]);
+  let p = { med_required: true, inspection_mode: '', organization_id: ORGS.find(o => o.is_primary)?.id || '' };
+  if (id) {
+    p = await db(sb.from('profiles').select('*').eq('id', id).maybeSingle());
+    if (!p) throw new Error('Водитель не найден');
+  }
+  const myCar = id ? CARS.find(c => c.user_id === id) : null;
+  // Категории ВУ в форме не показываем: для такси нужна B. Другие подставит проверка ВУ в ГИБДД.
+  let licClass = p.license_class || 'B';
+  const v = $('#view');
+  v.innerHTML = head(id ? 'Редактирование водителя' : 'Создание водителя', '',
+    crumb(['Водители', '#/drivers'], ...(id ? [[p.full_name || 'Карточка', '#/drivers/' + id]] : []), [id ? 'Правка' : 'Новый'])) + `
+    <div class="form" id="frm">
+      <div class="card"><h3>Основная информация</h3><div class="grid2">
+        ${fIn('full_name', 'ФИО *', p.full_name, { cls: 'full', ph: 'Иванов Иван Иванович' })}
+        ${fIn('birth_date', 'Дата рождения', p.birth_date, { ph: 'дд.мм.гггг' })}
+        ${fSel('gender', 'Пол', [['', '—'], ['m', 'Мужской'], ['f', 'Женский']], p.gender)}
+        ${fIn('tabel_number', 'Табельный номер', p.tabel_number)}
+        ${fIn('driver_ext_id', 'Идентификатор водителя', p.driver_ext_id, { hint: 'ID в агрегаторе, если нужен в листе' })}
+        ${fChk('med_required', 'Медосмотр перед выпуском ЭПЛ', p.med_required !== false)}
+        ${fSel('inspection_mode', 'Способ осмотра', [['', 'Как в организации'], ...Object.entries(INSPECT)], p.inspection_mode || '')}
+        <div class="full hint" style="margin-top:-8px">Главная настройка медосмотра — в организации. Здесь можно снять медосмотр с конкретного водителя или задать ему другой способ осмотра.</div>
+      </div></div>
+
+      <div class="card"><h3>Вход в приложение и контакты</h3><div class="grid2">
+        ${fIn('phone', 'Телефон (логин) *', p.phone ? '+' + digits(p.phone) : '', { ph: '+7 900 000-00-00' })}
+        ${fIn('phone2', 'Дополнительный телефон', p.phone2)}
+        ${fIn('email', 'Email', /@mirpark\.app$/i.test(p.email || '') ? '' : p.email, { type: 'email' })}
+        ${id ? '<div><label>Пароль</label><div class="hint" style="margin-top:12px">Меняется в карточке водителя: «⋯» → «Сменить пароль»</div></div>'
+             : `<div><label>Пароль *</label><div class="row"><input id="f-pass" placeholder="минимум 8 символов" autocomplete="new-password"><button class="btn ghost" type="button" id="f-gen">Придумать</button></div>
+                <div class="hint">Передайте водителю телефон и пароль — после сохранения их можно будет скопировать.</div></div>`}
+      </div></div>
+
+      <div class="card"><h3>Документы водителя</h3><div class="grid2">
+        ${fIn('driver_inn', 'ИНН', p.driver_inn, { ph: '12 цифр' })}
+        ${fIn('snils', 'СНИЛС', p.snils, { ph: '123-456-789 00' })}
+        ${fIn('license_series_number', 'Номер водительского удостоверения', p.license_series_number)}
+        ${fIn('license_issue_date', 'Дата выдачи ВУ', p.license_issue_date, { ph: 'дд.мм.гггг' })}
+        ${fIn('license_expiry', 'Срок действия ВУ', p.license_expiry, { ph: 'дд.мм.гггг' })}
+        <div class="full row wrap"><button type="button" class="btn ghost sm" id="chk-vu" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ВУ в ГИБДД (~0,8 ₽)</button>
+          <span class="hint" style="margin:0">${MY.has_fgis ? 'Нужны номер и дата выдачи ВУ. Покажет, действует ли удостоверение и есть ли лишения.' : 'Нужен ключ api-cloud — задаёт директор.'}</span></div>
+      </div></div>
+
+      <div class="card"><h3>Документ, удостоверяющий личность</h3><div class="grid2">
+        ${fIn('citizenship', 'Гражданство', p.citizenship, { ph: 'Россия' })}
+        ${fSel('id_doc_type', 'Документ', [['', '—'], ['Паспорт РФ', 'Паспорт РФ'], ['Паспорт иностранного гражданина', 'Паспорт иностранного гражданина'], ['Вид на жительство', 'Вид на жительство']], p.id_doc_type)}
+        ${fIn('passport_series', 'Серия', p.passport_series)}
+        ${fIn('passport_number', 'Номер', p.passport_number)}
+        ${fIn('passport_issued_by', 'Кем выдан', p.passport_issued_by, { cls: 'full' })}
+        ${fIn('passport_issue_date', 'Дата выдачи', p.passport_issue_date, { ph: 'дд.мм.гггг' })}
+        ${fIn('passport_dept_code', 'Код подразделения', p.passport_dept_code, { ph: '000-000' })}
+        ${fIn('reg_address', 'Адрес регистрации', p.reg_address, { cls: 'full' })}
+      </div></div>
+
+      <div class="card"><h3>Полис ОМС</h3><div class="grid3">
+        ${fIn('oms_policy', 'Полис ОМС', p.oms_policy)}
+        ${fIn('oms_issue_date', 'Дата выдачи полиса', p.oms_issue_date, { ph: 'дд.мм.гггг' })}
+        ${fIn('oms_insurer', 'Страховая медицинская организация', p.oms_insurer)}
+      </div></div>
+
+      <div class="card"><h3>Организация и автомобиль</h3><div class="grid2">
+        ${fSel('organization_id', 'Организация', [['', '— не выбрана —'], ...ORGS.map(o => [o.id, orgName(o) + (o.is_primary ? ' (основная)' : '')])], p.organization_id || '')}
+        <div><label>Автомобиль</label><select id="f-car">
+          <option value="">— без машины —</option>
+          <option value="__new">➕ Новая машина…</option>
+          ${CARS.map(c => `<option value="${c.id}" ${myCar?.id === c.id ? 'selected' : ''}>${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}${c.user_id && c.user_id !== id ? ' — у ' + esc(c.driver_name || 'другого') : ''}</option>`).join('')}
+        </select><div class="hint">Выберите из гаража или заведите новую — она закрепится за водителем.</div></div>
+        <div class="full hide" id="new-car"><div class="note" style="margin-bottom:10px">Новая машина появится в гараже парка и сразу закрепится за этим водителем.</div>
+          <div class="grid2">
+            <div><label>Гос. номер *</label><input id="nc-plate" placeholder="А123ВС 77" autocomplete="off"></div>
+            <div><label>Марка и модель *</label><input id="nc-model" placeholder="KIA RIO (легковой седан)" autocomplete="off"></div>
+            <div><label>Номер разрешения на такси</label><input id="nc-permit" autocomplete="off"></div>
+            <div><label>ОСАГО до</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
+          </div></div>
+        ${fTxt('note', 'Примечание', p.note)}
+      </div></div>
+
+      <div class="actions">
+        <a class="btn ghost" href="${id ? '#/drivers/' + id : '#/drivers'}">Отмена</a>
+        <button class="btn" id="save">${id ? 'Сохранить' : 'Создать водителя'}</button>
+      </div>
+    </div>`;
+  $('#f-car').onchange = () => $('#new-car').classList.toggle('hide', $('#f-car').value !== '__new');
+  if ($('#f-gen')) $('#f-gen').onclick = () => { $('#f-pass').value = genPass(); };
+  $('#chk-vu').onclick = async () => {
+    const b = $('#chk-vu'), t = b.textContent;
+    const get = k => $(`[data-f="${k}"]`, v).value.trim();
+    b.disabled = true; b.textContent = 'Проверяю…';
+    try {
+      const r = await callApi({ action: 'check_license', serianomer: get('license_series_number'), issue_date: get('license_issue_date'), user_id: id || undefined });
+      if (!r.found) { toast('ВУ с таким номером и датой выдачи не найдено в ГИБДД'); return; }
+      const L = r.license, okSt = /^действ/i.test(L.status || '');
+      const mm = modal('ВУ по данным ГИБДД', `
+        <div class="row wrap" style="margin-bottom:10px"><b style="font-size:17px">${esc(L.number)}</b>
+          <span class="pill ${okSt ? 'ok' : 'no'}">${esc(L.status || 'статус неизвестен')}</span></div>
+        <dl class="kv"><dt>Выдано</dt><dd>${esc(L.issued)}${L.division ? ' · ' + esc(L.division) : ''}</dd>
+          <dt>Действует до</dt><dd>${esc(L.until || '—')}</dd><dt>Категории</dt><dd>${esc(L.categories || '—')}</dd>
+          <dt>Дата рождения</dt><dd>${esc(L.birth || '—')}</dd></dl>
+        ${L.deprivations.length ? `<div class="note" style="margin-top:12px;border-color:#f6c9c6;background:#fff1f0"><b style="color:var(--red)">Лишения: ${L.deprivations.length}</b>
+          ${L.deprivations.map(d => `<div style="font-size:13px">${esc(d.date)} · ${esc(d.comment)} ${d.months ? esc(d.months) + ' мес.' : ''} · ${esc(d.state)}</div>`).join('')}</div>` : '<p class="hint">Лишений нет.</p>'}
+        <div style="height:12px"></div><div class="actions"><button class="btn" id="vu-use">Подставить срок и категории</button></div>`);
+      $('#vu-use', mm).onclick = () => {
+        if (L.until) $('[data-f="license_expiry"]', v).value = L.until;
+        const cs = new Set(String(L.categories || '').toUpperCase().replace(/В/g, 'B').replace(/С/g, 'C').replace(/Е/g, 'E').replace(/М/g, 'M').replace(/А/g, 'A').split(/[,\s]+/).filter(Boolean));
+        if (cs.size) licClass = [...cs].join(', ');
+        closeModal(); toast('Подставлено — сохраните водителя');
+      };
+    } catch (e) { toast(errMsg(e)); } finally { b.disabled = false; b.textContent = t; }
+  };
+
+  let createdPass = '';
+  $('#save').onclick = async () => {
+    const f = collect($('#frm'));
+    f.license_class = licClass || 'B';
+    f.organization_id = f.organization_id || null;
+    const phone = f.phone; delete f.phone;
+    f.driver_phone = '+' + normPhone(phone);   // в листе всегда +7…
+    // служебную почту входа по телефону в форме не показываем — и не затираем пустым
+    if (!f.email && /@mirpark\.app$/i.test(p?.email || '')) delete f.email;
+    let carId = $('#f-car').value || null;
+    const isNewCar = carId === '__new';
+    const car = isNewCar ? null : CARS.find(c => c.id === carId);
+    const nc = { plate: $('#nc-plate').value.trim(), brand_model: $('#nc-model').value.trim(),
+                 permit_number: $('#nc-permit').value.trim(), osago_expiry: $('#nc-osago').value.trim() };
+    if (!f.full_name) return toast('Укажите ФИО');
+    if (digits(phone).length < 10) return toast('Укажите телефон');
+    if (isNewCar) {
+      if (!nc.plate || !nc.brand_model) return toast('Для новой машины укажите госномер и марку');
+      if (CARS.some(c => plateKey(c.plate) === plateKey(nc.plate))) return toast('Машина с таким госномером уже есть — выберите её из списка');
+      if (nc.permit_number) f.permit_number = nc.permit_number;
+    }
+    if (car && car.user_id && car.user_id !== id &&
+        !confirm(`Машина ${car.plate} закреплена за ${car.driver_name || 'другим водителем'}. Перезакрепить?`)) return;
+    // Данные машины для путевого листа (приложение берёт их из профиля).
+    if (car) { if (car.osgop) f.osgop = car.osgop; if (car.permit_number) f.permit_number = car.permit_number; }
+    $('#save').disabled = true;
+    try {
+      let uid = id;
+      if (!id) {
+        const pass = $('#f-pass').value.trim();
+        if (pass.length < 8) { $('#save').disabled = false; return toast('Пароль минимум 8 символов'); }
+        createdPass = pass;
+        uid = (await callApi({ action: 'create_driver', phone, password: pass, profile: f, park_id: MY.park_id })).id;
+      } else {
+        if (digits(phone) !== digits(p.phone)) await callApi({ action: 'change_phone', user_id: id, phone });
+        await db(sb.from('profiles').update(f).eq('id', id));
+      }
+      // новая машина: заводим в гараж парка
+      if (isNewCar) {
+        carId = (await db(sb.from('vehicles').insert({ ...nc, park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single())).id;
+      }
+      // закрепление машины: у этого водителя — только выбранная
+      await db(sb.from('vehicles').update({ user_id: null }).eq('user_id', uid).neq('id', carId || NOUUID));
+      if (carId) await db(sb.from('vehicles').update({ user_id: uid }).eq('id', carId));
+      toast(id ? 'Сохранено' : 'Водитель создан');
+      location.hash = '#/drivers/' + uid;
+      // новый водитель: сразу показать логин и пароль, чтобы передать ему
+      if (!id) setTimeout(() => showNewPass(f.full_name, normPhone(phone), createdPass, 'Водитель создан'), 500);
+    } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
+  };
+}
+
+// ═══ ОРГАНИЗАЦИИ ═══════════════════════════════════════════════════
+async function pageOrgs() {
+  await Promise.all([loadOrgs(), loadEmps(), loadDrivers()]);
+  const v = $('#view');
+  v.innerHTML = head('Организации', `<a class="btn" href="#/orgs/new">+ Добавить организацию</a>`) + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:760px">ИП и юрлица, от имени которых выпускаются путевые листы. У каждой свой медик и техник.
+      Данные <b>основной</b> организации используются по умолчанию.</p>
+    <div class="toolbar"><input id="q" placeholder="Поиск по названию или ИНН…"></div><div id="list"></div>`;
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase();
+    const rows = ORGS.filter(o => !q || [o.name, o.short_name, o.inn].join(' ').toLowerCase().includes(q));
+    pagedTable($('#list'), ['Название', 'ИНН', 'Мед. сотрудник', 'Тех. сотрудник', 'Медосмотр', 'Водителей', 'Статус'], rows, o => trClick(`
+      <td><b>${esc(orgName(o))}</b>${o.is_primary ? ' <span class="pill warn">основная</span>' : ''}<div class="muted" style="font-size:12px">${ORG_FORMS[o.form] || ''}</div></td>
+      <td>${esc(o.inn || '—')}</td>
+      <td>${esc(empName(o.medic_id) || '—')}${empWarn(o.medic_id)}</td>
+      <td>${esc(empName(o.tech_id) || '—')}${empWarn(o.tech_id)}</td>
+      <td>${o.med_required ? INSPECT[o.inspection_mode] || 'Очно' : '<span class="muted">не нужен</span>'}</td>
+      <td>${DRIVERS.filter(d => d.organization_id === o.id).length}</td>
+      <td><span class="pill ${o.is_active ? 'ok' : 'no'}">${o.is_active ? 'активна' : 'неактивна'}</span></td>`, '#/orgs/' + o.id),
+      'Организаций пока нет. Добавьте первую — она станет основной.');
+  };
+  $('#q').oninput = draw;
+  draw();
+}
+
+async function pageOrgForm(id) {
+  await Promise.all([loadOrgs(), loadEmps()]);
+  const o = id ? ORGS.find(x => x.id === id) : { form: 'ip', is_active: true, med_required: true, inspection_mode: 'in_person', waybill_form: 'taxi', is_primary: !ORGS.length };
+  if (!o) throw new Error('Организация не найдена');
+  const medics = EMPS.filter(e => e.kind === 'medic' && (e.is_active || e.id === o.medic_id));
+  const techs = EMPS.filter(e => e.kind === 'tech' && (e.is_active || e.id === o.tech_id));
+  const v = $('#view');
+  v.innerHTML = head(id ? orgName(o) : 'Создание организации', '', crumb(['Организации', '#/orgs'], [id ? 'Правка' : 'Новая'])) + `
+    <div class="form" id="frm">
+      <div class="card"><h3>Реквизиты</h3><div class="grid2">
+        ${fSel('form', 'Форма', Object.entries(ORG_FORMS), o.form)}
+        <div><label>ИНН *</label><div class="row"><input data-f="inn" id="org-inn" value="${esc(o.inn || '')}" autocomplete="off">
+          <button type="button" class="btn ghost" id="inn-btn">🔎 Найти по ИНН</button></div>
+          <div class="hint">Заполнит название, ОГРН, КПП, ОКПО и адрес из ЕГРЮЛ/ЕГРИП.</div></div>
+        ${fIn('name', 'Название организации *', o.name, { cls: 'full', ph: 'ИП Иванов Иван Иванович' })}
+        ${fIn('short_name', 'Краткое название', o.short_name, { hint: 'Как показывать в списках. Пусто — полное название' })}
+        ${fIn('ogrn', 'ОГРН / ОГРНИП', o.ogrn)}
+        ${fIn('kpp', 'КПП', o.kpp, { hint: 'Только для ООО и АО' })}
+        ${fIn('okpo', 'ОКПО', o.okpo)}
+        ${fIn('address', 'Адрес *', o.address, { cls: 'full' })}
+        ${fIn('phone', 'Телефон *', o.phone)}
+        <div><label>Форма путевого листа</label>
+          <div class="note">По приказу Минтранса России № 390 от 28.09.2022 — заполняется автоматически.</div></div>
+        ${fChk('is_active', 'Активна', o.is_active)}
+        ${fChk('is_primary', 'Основная организация парка', o.is_primary)}
+      </div></div>
+      <div class="card"><h3>Медосмотр и техконтроль</h3><div class="grid2">
+        ${fSel('medic_id', 'Медицинский сотрудник', [['', '— не назначен —'], ...medics.map(e => [e.id, e.full_name])], o.medic_id || '')}
+        ${fSel('tech_id', 'Технический сотрудник', [['', '— не назначен —'], ...techs.map(e => [e.id, e.full_name])], o.tech_id || '')}
+        ${fChk('med_required', 'Обязательный медосмотр перед выпуском ЭПЛ', o.med_required)}
+        ${fSel('inspection_mode', 'Способ прохождения осмотра', Object.entries(INSPECT), o.inspection_mode)}
+        <div class="full hint">Нет нужного медика или техника? <a href="#/employees/new" style="color:var(--gold-ink)">Добавьте сотрудника</a>, потом вернитесь сюда.</div>
+      </div></div>
+      <div class="card"><h3>Печать организации</h3><div class="grid2">
+        ${stampBox('st', o.stamp_url, 'Изображение печати (PNG на прозрачном фоне)')}
+        <div class="note">Печать ставится в путевой лист. Отметку «подписано электронной подписью» МирПарк не рисует —
+          для этого нужен оператор ЭДО и настоящая квалифицированная подпись.</div>
+      </div></div>
+      <div class="actions">
+        ${id && !o.is_primary ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
+        <a class="btn ghost" href="#/orgs">Отмена</a>
+        <button class="btn" id="save">${id ? 'Сохранить' : 'Создать организацию'}</button>
+      </div>
+    </div>`;
+  previewOnPick(v, 'st');
+  $('#inn-btn').onclick = async () => {
+    const b = $('#inn-btn'); b.disabled = true; b.textContent = 'Ищу…';
+    try {
+      const r = await callApi({ action: 'inn_lookup', inn: $('#org-inn').value });
+      if (!r.found) toast('Организация с таким ИНН не найдена');
+      else {
+        const set = (k, val) => { const n = $(`[data-f="${k}"]`, v); if (n && val) n.value = val; };
+        Object.entries(r.org).forEach(([k, val]) => set(k, val));
+        toast(/LIQUIDAT/.test(r.org.status) ? '⚠️ Организация ликвидирована или ликвидируется!' : 'Реквизиты подставлены — проверьте и сохраните');
+      }
+    } catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = '🔎 Найти по ИНН';
+  };
+  $('#save').onclick = async () => {
+    const f = collect($('#frm'));
+    f.medic_id = f.medic_id || null; f.tech_id = f.tech_id || null;
+    if (!f.inn) return toast('Укажите ИНН');
+    if (!f.name) return toast('Укажите название');
+    if (!f.address) return toast('Укажите адрес');
+    if (!f.phone) return toast('Укажите телефон');
+    if (id && o.is_primary && !f.is_primary) return toast('Сначала сделайте основной другую организацию');
+    $('#save').disabled = true;
+    try {
+      let oid = id;
+      if (id) await db(sb.from('organizations').update(f).eq('id', id));
+      else oid = (await db(sb.from('organizations').insert({ ...f, park_id: MY.park_id }).select('id').single())).id;
+      const file = $('#st').files[0];
+      if (file) await db(sb.from('organizations').update({ stamp_url: await uploadImage(file, `org_${oid}.png`) }).eq('id', oid));
+      toast('Сохранено'); location.hash = '#/orgs';
+    } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
+  };
+  if ($('#del')) $('#del').onclick = async () => {
+    if (!confirm('Удалить организацию? Водители останутся, но без организации.')) return;
+    try { await db(sb.from('organizations').delete().eq('id', id)); toast('Удалено'); location.hash = '#/orgs'; }
+    catch (e) { toast(errMsg(e)); }
+  };
+}
+
+// ═══ СОТРУДНИКИ: медики и техники ═════════════════════════════════
+let EMP_KIND = '';
+async function pageEmployees() {
+  await Promise.all([loadEmps(), loadOrgs()]);
+  const v = $('#view');
+  v.innerHTML = head('Сотрудники', `<a class="btn" href="#/employees/new">+ Добавить сотрудника</a>`) + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:760px">Медики и техники, которые проводят осмотры. Их ФИО, медорганизация и лицензия попадают в путевой лист; для электронной подписи укажите отпечаток сертификата в карточке.
+      Диспетчеры с доступом в кабинет — в разделе <a href="#/staff" style="color:var(--gold-ink)">Диспетчеры</a>.</p>
+    <div class="toolbar"><div class="chips" id="kinds">
+      ${[['', 'Все'], ['medic', 'Медики'], ['tech', 'Техники']].map(([k, t]) => `<button class="chip ${k === EMP_KIND ? 'on' : ''}" data-k="${k}">${t}</button>`).join('')}
+    </div><input id="q" placeholder="Поиск по ФИО…"></div><div id="list"></div>`;
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase();
+    const rows = EMPS.filter(e => (!EMP_KIND || e.kind === EMP_KIND) && (!q || e.full_name.toLowerCase().includes(q)));
+    pagedTable($('#list'), ['ФИО', 'Тип', 'Медорганизация / диплом', 'Организации', 'Действителен до', 'Статус'], rows, e => trClick(`
+      <td><b>${esc(e.full_name)}</b>${e.phone ? `<div class="muted" style="font-size:12px">${esc(e.phone)}</div>` : ''}</td>
+      <td>${e.kind === 'medic' ? 'Медик' : 'Техник'}</td>
+      <td>${esc((e.kind === 'medic' ? e.med_org : e.license) || '—')}</td>
+      <td>${esc(ORGS.filter(o => o.medic_id === e.id || o.tech_id === e.id).map(orgName).join(', ') || '—')}</td>
+      <td>${e.valid_to ? dOnly(e.valid_to) + soonPill(new Date(e.valid_to)) : '—'}</td>
+      <td><span class="pill ${e.is_active ? 'ok' : 'no'}">${e.is_active ? 'активен' : 'неактивен'}</span></td>`, '#/employees/' + e.id),
+      'Сотрудников пока нет. <a href="#/employees/new" style="color:var(--gold-ink);font-weight:600">Добавьте медика и техника</a> — их ФИО и печати попадут в путевой лист.');
+  };
+  $('#kinds').onclick = e => { const b = e.target.closest('button'); if (!b) return; EMP_KIND = b.dataset.k; $$('#kinds .chip').forEach(x => x.classList.toggle('on', x === b)); draw(); };
+  $('#q').oninput = draw;
+  draw();
+}
+
+/// «E73F…» → «E7:3F:…» для показа.
+const fmtThumb = t => (t || '').replace(/(.{2})(?=.)/g, '$1:');
+
+async function pageEmpForm(id) {
+  await loadEmps();
+  const e = id ? EMPS.find(x => x.id === id) : { kind: 'medic', is_active: true };
+  if (!e) throw new Error('Сотрудник не найден');
+  const v = $('#view');
+  v.innerHTML = head(id ? e.full_name : 'Новый сотрудник', '', crumb(['Сотрудники', '#/employees'], [id ? 'Правка' : 'Новый'])) + `
+    <div class="form" id="frm">
+      <div class="card"><div class="grid2">
+        ${fIn('full_name', 'ФИО *', e.full_name, { cls: 'full' })}
+        ${fSel('kind', 'Тип сотрудника *', [['medic', 'Медик'], ['tech', 'Техник (контролёр ТС)']], e.kind, { id: 'kind' })}
+        ${fIn('phone', 'Телефон', e.phone)}
+        <div id="w-medorg">${fIn('med_org', 'Медорганизация', e.med_org, { ph: 'ООО «Медицинский центр»' })}</div>
+        ${fIn('license', 'Лицензия медорганизации', e.license, { id: 'lic-in' })}
+        ${fIn('valid_from', 'Действителен с', e.valid_from, { type: 'date' })}
+        ${fIn('valid_to', 'Действителен до', e.valid_to, { type: 'date', hint: 'Срок допуска / договора. Попадёт в «Истекающие документы»' })}
+        ${fChk('is_active', 'Активен', e.is_active)}
+        ${fTxt('description', 'Описание', e.description, { rows: 2 })}
+      </div></div>
+      <div class="card"><h3>Электронная подпись</h3><div class="grid2">
+        ${fIn('sign_cert_thumbprint', 'Отпечаток сертификата', fmtThumb(e.sign_cert_thumbprint), { id: 'cert', cls: 'full', ph: 'E7:3F:92:B9:C2:E1:33:C6:0C:15:DA:23:63:5C:5F:88:E3:77:12:4F',
+          hint: '40 символов (0–9, A–F), можно с двоеточиями или пробелами. Спросите у сотрудника или в удостоверяющем центре.' })}
+        ${fIn('sign_cert_valid_to', 'Сертификат действует до', e.sign_cert_valid_to, { type: 'date' })}
+        <div class="note full">Сохраняем, чтобы подключить настоящую подпись осмотров через оператора ЭПЛ.
+          Пока подпись не подключена, в путевой лист отметка «подписано ЭП» не ставится.
+          Сам ключ подписи (файлы .pfx, .key, флешку) никому не передавайте и сюда не загружайте.</div>
+      </div></div>
+      <div class="actions">
+        ${id ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
+        <a class="btn ghost" href="#/employees">Отмена</a>
+        <button class="btn" id="save">${id ? 'Сохранить' : 'Создать'}</button>
+      </div>
+    </div>`;
+  const kind = () => {
+    const med = $('#kind').value === 'medic';
+    $('#w-medorg').classList.toggle('hide', !med);
+    $('#lic-in').closest('div').querySelector('label').textContent = med ? 'Лицензия медорганизации' : 'Диплом / удостоверение контролёра';
+  };
+  $('#kind').onchange = kind; kind();
+  $('#save').onclick = async () => {
+    const f = collect($('#frm'));
+    f.valid_from = f.valid_from || null; f.valid_to = f.valid_to || null;
+    if (f.kind !== 'medic') f.med_org = '';
+    if (!f.full_name) return toast('Укажите ФИО');
+    f.sign_cert_thumbprint = String(f.sign_cert_thumbprint || '').replace(/[\s:]/g, '').toUpperCase();
+    if (f.sign_cert_thumbprint && !/^[0-9A-F]{40}$/.test(f.sign_cert_thumbprint)) {
+      $('#cert').focus(); return toast('Отпечаток сертификата — 40 символов: цифры и буквы A–F');
+    }
+    f.sign_cert_valid_to = f.sign_cert_valid_to || null;
+    $('#save').disabled = true;
+    try {
+      let eid = id;
+      if (id) await db(sb.from('employees').update(f).eq('id', id));
+      else eid = (await db(sb.from('employees').insert({ ...f, park_id: MY.park_id }).select('id').single())).id;
+      toast('Сохранено'); location.hash = '#/employees';
+    } catch (err) { $('#save').disabled = false; toast(errMsg(err)); }
+  };
+  if ($('#del')) $('#del').onclick = async () => {
+    if (!confirm('Удалить сотрудника? В организациях он станет «не назначен».')) return;
+    try { await db(sb.from('employees').delete().eq('id', id)); toast('Удалено'); location.hash = '#/employees'; }
+    catch (err) { toast(errMsg(err)); }
+  };
+}
+
+// ═══ АВТОМОБИЛИ ════════════════════════════════════════════════════
+async function pageVehicles() {
+  await loadCars();
+  const v = $('#view');
+  v.innerHTML = head('Автомобили', `<a class="btn" href="#/vehicles/new">+ Добавить автомобиль</a>`) + `
+    <div class="toolbar"><input id="q" placeholder="Поиск по марке, номеру или водителю…">
+      <select id="f-st"><option value="">Все</option><option value="active">В работе</option><option value="off">Не в работе</option><option value="free">Свободные</option></select></div>
+    <div id="list"></div>`;
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase(), st = $('#f-st').value;
+    const rows = CARS.filter(c =>
+      (!q || [c.plate, c.brand_model, c.driver_name].join(' ').toLowerCase().includes(q)) &&
+      (!st || (st === 'free' ? !c.user_id : st === 'off' ? c.status === 'off' : c.status !== 'off')));
+    pagedTable($('#list'), ['Марка машины', 'Номер', 'Тип', 'Гаражный №', 'Водитель', 'ОСАГО до', 'Диагн. карта до', 'Статус'], rows, c => trClick(`
+      <td><b>${esc(c.brand_model || '—')}</b></td>
+      <td>${esc(c.plate || '—')}</td>
+      <td>${esc(c.vehicle_class || 'Легковой')}</td>
+      <td>${esc(c.garage_number || '—')}</td>
+      <td>${c.driver_name ? esc(c.driver_name) : '<span class="muted">свободна</span>'}</td>
+      <td>${esc(c.osago_expiry || '—')}${soonPill(c.osago_expiry)}</td>
+      <td>${esc(c.diagnostic_expiry || '—')}${soonPill(c.diagnostic_expiry)}</td>
+      <td><span class="pill ${c.status === 'off' ? 'no' : 'ok'}">${c.status === 'off' ? 'не в работе' : 'активен'}</span></td>`, '#/vehicles/' + c.id),
+      CARS.length ? 'Ничего не нашли — измените поиск или фильтр' : 'Машин пока нет. <a href="#/vehicles/new" style="color:var(--gold-ink);font-weight:600">Добавьте автомобиль</a>, загрузите списком через <a href="#/import" style="color:var(--gold-ink);font-weight:600">«Импорт из файла»</a> или заведите прямо в карточке водителя.');
+  };
+  $('#q').oninput = $('#f-st').onchange = draw;
+  draw();
+}
+
+async function pageCarForm(id) {
+  await Promise.all([loadCars(), loadDrivers(), loadOrgs().catch(() => {})]);
+  const c = id ? CARS.find(x => x.id === id) : { status: 'active' };
+  if (!c) throw new Error('Машина не найдена');
+  const v = $('#view');
+  v.innerHTML = head(id ? `${esc(c.brand_model || '')} ${esc(c.plate || '')}` : 'Добавить автомобиль', '',
+    crumb(['Автомобили', '#/vehicles'], [id ? 'Правка' : 'Новый'])) + `
+    <div class="form" id="frm">
+      <div class="card"><h3>Автомобиль</h3><div class="grid2">
+        ${fIn('brand_model', 'Марка / модель *', c.brand_model, { ph: 'KIA RIO (легковой седан)' })}
+        <div><label>Гос. номер *</label>
+          <div class="row"><input data-f="plate" id="plate" value="${esc(c.plate || '')}" placeholder="А123ВС 77" autocomplete="off">
+            <button type="button" class="btn ghost" id="fgis-btn" ${MY.has_fgis ? '' : 'disabled'}>🔎 Найти в ФГИС</button></div>
+          <div class="hint">${MY.has_fgis ? 'Подтянет марку, VIN, год, цвет и номер в реестре такси. Платно: ~0,4 ₽ за найденную машину.'
+            : 'Пробив по госномеру не подключён — ключ задаёт директор («Таксопарки» → «Ключ ФГИС»).'}</div></div>
+        ${fIn('garage_number', 'Гаражный номер', c.garage_number)}
+        ${fIn('vehicle_class', 'Класс ТС', c.vehicle_class, { ph: 'Легковой автомобиль' })}
+        ${fIn('permit_number', 'Номер разрешения на такси', c.permit_number)}
+        ${fSel('status', 'Статус', [['active', 'Активен'], ['off', 'Не в работе']], c.status === 'off' ? 'off' : 'active')}
+        ${fIn('sts', 'СТС', c.sts)}
+        ${fIn('vin', 'VIN', c.vin)}
+        ${fIn('year', 'Год выпуска', c.year)}
+        ${fIn('color', 'Цвет', c.color)}
+      </div></div>
+      <div id="fgis-box"></div>
+      <div class="card"><h3>Страховка и диагностика</h3><div class="grid3">
+        ${fIn('osgop', 'ОСГОП (номер полиса)', c.osgop)}
+        ${fIn('osgop_expiry', 'ОСГОП до', c.osgop_expiry, { ph: 'дд.мм.гггг' })}
+        ${fIn('osago_expiry', 'ОСАГО до', c.osago_expiry, { ph: 'дд.мм.гггг' })}
+        ${fIn('diagnostic_expiry', 'Диагн. карта до', c.diagnostic_expiry, { ph: 'дд.мм.гггг' })}
+      </div>
+      <div class="row wrap" style="margin-top:14px">
+        <button type="button" class="btn ghost sm" id="chk-osago" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ОСАГО (РСА, ~0,5 ₽)</button>
+        <button type="button" class="btn ghost sm" id="chk-dk" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить техосмотр (ЕАИСТО, ~6 ₽)</button>
+        ${MY.has_fgis ? '' : '<span class="hint" style="margin:0">Нужен ключ api-cloud — задаёт директор.</span>'}
+      </div></div>
+      <div class="card"><h3>Закрепление</h3><div class="grid2">
+        ${fSel('user_id', 'Водитель', [['', '— свободна —'], ['__new', '➕ Новый водитель…'], ...DRIVERS.map(d => [d.id, (d.full_name || phoneFmt(d.phone)) + (d.plate && plateKey(d.plate) !== plateKey(c.plate) ? ` (сейчас ${d.plate})` : '')])], c.user_id || '')}
+        ${fTxt('note', 'Примечание', c.note, { cls: '', rows: 2 })}
+        <div class="full hide" id="new-drv"><div class="note" style="margin-bottom:10px">Водитель появится в списке и сразу получит эту машину.
+          Права, СНИЛС и остальное допишите потом в его карточке.</div>
+          <div class="grid2">
+            <div><label>ФИО *</label><input id="nd-name" placeholder="Иванов Иван Иванович" autocomplete="off"></div>
+            <div><label>Телефон * (это логин)</label><input id="nd-phone" placeholder="+7 900 123-45-67" autocomplete="off"></div>
+            <div><label>Пароль *</label><div class="row"><input id="nd-pass" placeholder="минимум 8 символов" autocomplete="new-password">
+              <button class="btn ghost" type="button" id="nd-gen">Придумать</button></div></div>
+            <div><label>Организация</label><select id="nd-org">${ORGS.map(o => `<option value="${o.id}">${esc(orgName(o))}${o.is_primary ? ' (основная)' : ''}</option>`).join('') || '<option value="">— не выбрана —</option>'}</select></div>
+          </div></div>
+      </div></div>
+      <div class="actions">
+        ${id ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
+        <a class="btn ghost" href="#/vehicles">Отмена</a>
+        <button class="btn" id="save">${id ? 'Сохранить' : 'Создать'}</button>
+      </div>
+    </div>`;
+  // ── ФГИС «Такси»: последний пробив хранится у машины ──
+  const extra = id ? await db(sb.from('vehicles').select('fgis_data,fgis_checked_at').eq('id', id).maybeSingle()).catch(() => null) : null;
+  let FG = extra?.fgis_data || null, FG_AT = extra?.fgis_checked_at || null, fgNew = false;
+  const drawFgis = () => { $('#fgis-box').innerHTML = FG ? fgisCard(FG, FG_AT) : ''; };
+  drawFgis();
+  const drvSel = $('[data-f="user_id"]', v);
+  drvSel.onchange = () => $('#new-drv').classList.toggle('hide', drvSel.value !== '__new');
+  $('#nd-gen').onclick = () => { $('#nd-pass').value = genPass(); };
+  let ndUid = null;
+  const setF = (name, val) => { const n = $(`[data-f="${name}"]`, v); if (n && val) n.value = val; };
+  const applyRow = r => {
+    setF('brand_model', [r.marka, r.model].filter(Boolean).join(' '));
+    setF('vin', r.vin); setF('year', String(r.year || '')); setF('color', r.color);
+    setF('permit_number', r.number);
+    FG = r; FG_AT = new Date().toISOString(); fgNew = true;
+    drawFgis();
+    toast('Данные из ФГИС подставлены. Тип кузова допишите из СТС, затем «Сохранить».');
+  };
+  $('#fgis-btn').onclick = async () => {
+    const plate = $('#plate').value.trim();
+    if (!plate) return toast('Введите госномер');
+    const b = $('#fgis-btn'); b.disabled = true; b.textContent = 'Ищу в ФГИС…';
+    try {
+      const res = await callApi({ action: 'fgis_lookup', plate });
+      if (!res.found) toast(`Машины ${res.plate} нет в реестре ФГИС «Такси»`);
+      else if (res.rows.length === 1) applyRow(res.rows[0]);
+      else {
+        // несколько записей (например, старая аннулирована) — выбирает человек
+        const m = modal('В реестре несколько записей', `<p class="muted" style="margin:0 0 12px">Выберите действующую.</p>
+          <div style="display:grid;gap:8px">${res.rows.map((r, i) => `<button class="btn ghost" data-i="${i}" style="justify-content:space-between">
+            <span>${esc([r.marka, r.model].join(' '))} · № ${esc(r.number)} · ${esc(r.region)}</span>${fgisPill(r.status)}</button>`).join('')}</div>`);
+        $$('[data-i]', m).forEach(x => x.onclick = () => { closeModal(); applyRow(res.rows[+x.dataset.i]); });
+      }
+    } catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = '🔎 Найти в ФГИС';
+  };
+
+  // ── Проверки ОСАГО (по госномеру) и техосмотра (по VIN) ──
+  const busy = (b, on, t) => { b.disabled = on; b.textContent = on ? 'Проверяю…' : t; };
+  $('#chk-osago').onclick = async () => {
+    const b = $('#chk-osago'), t = b.textContent;
+    const plate = $('#plate').value.trim();
+    if (!plate) return toast('Введите госномер');
+    busy(b, true);
+    try {
+      const r = await callApi({ action: 'check_osago', plate });
+      if (!r.found) { toast(r.message || 'Действующий полис ОСАГО не найден'); return; }
+      const mm = modal('ОСАГО по данным РСА', `<div style="display:grid;gap:8px">${r.rows.map((p, i) => `
+        <div class="card" style="padding:12px"><div class="row wrap"><b>${esc(p.number || 'полис')}</b>${fgisPill(p.status)}<div class="sp"></div>
+          <button class="btn sm" data-i="${i}">Подставить срок</button></div>
+          <div class="muted" style="font-size:13px">${esc(p.insurer)} · ${esc(p.start)} — ${esc(p.stop)}${p.model ? ' · ' + esc(p.model) : ''}</div></div>`).join('')}</div>
+        <p class="hint">РСА показывает госномер и VIN частично скрытыми — сверьте марку.</p>`);
+      $$('[data-i]', mm).forEach(x => x.onclick = () => { setF('osago_expiry', r.rows[+x.dataset.i].stop); closeModal(); toast('Срок ОСАГО подставлен — сохраните машину'); });
+    } catch (e) { toast(errMsg(e)); } finally { busy(b, false, t); }
+  };
+  $('#chk-dk').onclick = async () => {
+    const b = $('#chk-dk'), t = b.textContent;
+    const vin = $('[data-f="vin"]', v).value.trim();
+    if (!vin) return toast('Сначала укажите VIN');
+    if (!confirm('Проверка техосмотра платная (~6 ₽). Проверить?')) return;
+    busy(b, true);
+    try {
+      const r = await callApi({ action: 'check_dk', vin });
+      if (!r.found) { toast('Диагностических карт по этому VIN не найдено'); return; }
+      const last = r.rows[0];
+      const mm = modal('Техосмотр по данным ЕАИСТО', `<div style="display:grid;gap:8px">${r.rows.slice(0, 5).map(d => `
+        <div class="card" style="padding:12px"><div class="row wrap"><b>ДК № ${esc(d.number)}</b>
+          <span class="pill ${d.active ? 'ok' : 'no'}">${d.active ? 'действует' : 'не действует'}</span></div>
+          <div class="muted" style="font-size:13px">${esc(d.start)} — ${esc(d.stop)}${d.mileage !== '' ? ` · пробег ${esc(d.mileage)} км` : ''}</div></div>`).join('')}</div>
+        <div style="height:12px"></div><div class="actions"><button class="btn" id="dk-use">Подставить срок ${esc(last.stop)}</button></div>`);
+      $('#dk-use', mm).onclick = () => { setF('diagnostic_expiry', last.stop); closeModal(); toast('Срок диагностической карты подставлен — сохраните машину'); };
+    } catch (e) { toast(errMsg(e)); } finally { busy(b, false, t); }
+  };
+
+  $('#save').onclick = async () => {
+    const f = collect($('#frm'));
+    f.user_id = f.user_id || null;
+    if (fgNew) { f.fgis_data = FG; f.fgis_checked_at = FG_AT; }
+    if (!f.brand_model) return toast('Укажите марку и модель');
+    if (!f.plate) return toast('Укажите госномер');
+    if (!id && CARS.some(x => plateKey(x.plate) === plateKey(f.plate))) return toast('Машина с таким госномером уже есть');
+    const isNewDrv = f.user_id === '__new';
+    const nd = { name: $('#nd-name').value.trim(), phone: $('#nd-phone').value.trim(), pass: $('#nd-pass').value.trim(), org: $('#nd-org').value || null };
+    if (isNewDrv && !ndUid) {
+      if (!nd.name) return toast('Укажите ФИО водителя');
+      if (digits(nd.phone).length < 10) return toast('Укажите телефон водителя');
+      if (DRIVERS.some(d => normPhone(d.phone) === normPhone(nd.phone))) return toast('Водитель с таким телефоном уже есть — выберите его из списка');
+      if (nd.pass.length < 8) return toast('Пароль водителя минимум 8 символов');
+    }
+    $('#save').disabled = true;
+    try {
+      // новый водитель: сначала заводим его, потом машину сразу на него
+      if (isNewDrv) {
+        const profile = { full_name: nd.name, organization_id: nd.org, license_class: 'B', driver_phone: '+' + normPhone(nd.phone) };
+        if (f.osgop) profile.osgop = f.osgop; if (f.permit_number) profile.permit_number = f.permit_number;
+        // если машина не сохранится, повторное «Создать» возьмёт уже созданного водителя
+        ndUid = ndUid || (await callApi({ action: 'create_driver', phone: nd.phone, password: nd.pass, profile, park_id: MY.park_id })).id;
+        f.user_id = ndUid;
+      }
+      // у водителя одна машина: остальные снимаем с него
+      if (f.user_id) await db(sb.from('vehicles').update({ user_id: null }).eq('user_id', f.user_id).neq('id', id || NOUUID));
+      if (id) await db(sb.from('vehicles').update(f).eq('id', id));
+      else await db(sb.from('vehicles').insert({ ...f, park_id: MY.park_id }));
+      // ОСГОП и разрешение приложение берёт из профиля водителя
+      if (f.user_id && (f.osgop || f.permit_number)) {
+        const upd = {}; if (f.osgop) upd.osgop = f.osgop; if (f.permit_number) upd.permit_number = f.permit_number;
+        await db(sb.from('profiles').update(upd).eq('id', f.user_id));
+      }
+      if (isNewDrv) {
+        toast('Машина и водитель созданы');
+        location.hash = '#/drivers/' + f.user_id;
+        setTimeout(() => showNewPass(nd.name, normPhone(nd.phone), nd.pass, 'Водитель создан'), 500);
+        return;
+      }
+      toast('Сохранено'); location.hash = '#/vehicles';
+    } catch (e) {
+      $('#save').disabled = false;
+      toast(/duplicate|unique/i.test(String(e?.message)) ? 'Машина с таким госномером уже есть' : errMsg(e));
+    }
+  };
+  if ($('#del')) $('#del').onclick = async () => {
+    if (!confirm(`Удалить машину ${c.plate}? Выпущенные путевые листы останутся.`)) return;
+    try { await db(sb.from('vehicles').delete().eq('id', id)); toast('Машина удалена'); location.hash = '#/vehicles'; }
+    catch (e) { toast(errMsg(e)); }
+  };
+}
+
+/// Статус записи ФГИС цветом: действует — зелёный, остальное — красный.
+const fgisPill = s => s ? `<span class="pill ${/действ/i.test(s) ? 'ok' : 'no'}">${esc(s)}</span>` : '';
+
+/// Карточка данных ФГИС «Такси»: запись реестра, перевозчики, QR.
+function fgisCard(r, at) {
+  const kv = rows => `<dl class="kv">${rows.filter(([, val]) => val).map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>`;
+  const carriers = r.carriers || [];
+  return `<div class="card"><div class="row wrap" style="margin-bottom:12px">
+      <h3 style="margin:0">Данные ФГИС «Такси»</h3>${fgisPill(r.status)}<div class="sp"></div>
+      <span class="hint" style="margin:0">проверено ${at ? dt(at) : '—'}</span></div>
+    <div class="info" style="margin-bottom:${carriers.length ? 14 : 0}px">
+      ${kv([['Номер в реестре', esc(r.number)], ['Дата записи', esc(r.date)], ['Регион', esc(r.region)], ['Госномер', esc(r.gos_number)]])}
+      ${kv([['Марка / модель', esc([r.marka, r.model].filter(Boolean).join(' '))], ['VIN', esc(r.vin)], ['Год', esc(r.year)], ['Цвет', esc(r.color)]])}
+    </div>
+    ${carriers.length ? `<div class="tbl"><table><thead><tr><th>Перевозчик</th><th>ИНН / ОГРН</th><th>№ разрешения</th><th>Действует с</th><th>Статус</th></tr></thead><tbody>
+      ${carriers.map(c => `<tr><td><b>${esc(c.name || '—')}</b><div class="muted" style="font-size:12px">${esc(c.type)}</div></td>
+        <td>${esc([c.inn, c.ogrn].filter(Boolean).join(' / ') || '—')}</td><td>${esc(c.number || '—')}</td>
+        <td>${esc(c.start || '—')}</td><td>${fgisPill(c.status)}${c.removed ? `<div class="hint">снят ${esc(c.removed)}</div>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    ${r.qr_url ? `<div style="margin-top:12px"><a class="btn ghost sm" href="${esc(r.qr_url)}" target="_blank" rel="noopener">Карточка с QR-кодом (PDF ФГИС)</a></div>` : ''}
+  </div>`;
+}
+
+// ═══ ОТЧЁТЫ ════════════════════════════════════════════════════════
+const monthStart = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); };
+const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function periodInputs() {
+  const n = new Date();
+  return `<input type="date" id="from" value="${isoDay(monthStart())}" style="max-width:170px">
+          <input type="date" id="to" value="${isoDay(n)}" style="max-width:170px">`;
+}
+function periodRange() {
+  const from = $('#from').value ? new Date($('#from').value + 'T00:00:00') : null;
+  const to = $('#to').value ? new Date(new Date($('#to').value + 'T00:00:00').getTime() + 86400000) : null;
+  return [from, to];
+}
+function wbCells(w) {
+  const s = w.snapshot || {};
+  const closed = !!w.closed_at, expired = !closed && new Date(w.end_at) < new Date();
+  return `<td><b>№${esc(w.number)}</b></td><td>${dt(w.start_at)}</td><td>${dt(w.end_at)}</td>
+    <td>${esc([s.vehicle_brand_model, s.vehicle_plate].filter(Boolean).join(' · ') || '—')}</td>
+    <td>${w.odometer_start || 0}${w.odometer_end ? ' → ' + w.odometer_end : ''}</td>
+    <td>${closed ? '<span class="pill">закрыт</span>' : expired ? '<span class="pill no">не закрыт</span>' : '<span class="pill ok">открыт</span>'}</td>`;
+}
+
+async function pageWaybills() {
+  await loadDrivers();
+  const v = $('#view');
+  v.innerHTML = head('Путевые листы', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
+    <div class="toolbar">
+      <select id="drv"><option value="">Все водители</option>${DRIVERS.map(d => `<option value="${d.id}">${esc(d.full_name || phoneFmt(d.phone))}</option>`).join('')}</select>
+      ${periodInputs()}<button class="btn dark" id="go">Сформировать</button>
+    </div><div id="list"></div>`;
+  let rows = [];
+  const load = async () => {
+    const [from, to] = periodRange();
+    rows = await db(sb.rpc('admin_waybills', { p_from: from?.toISOString() ?? null, p_to: to?.toISOString() ?? null, p_user: $('#drv').value || null, p_limit: 5000 })) || [];
+    pagedTable($('#list'), ['Номер', 'Водитель', 'Выезд', 'Действует до', 'Автомобиль', 'Одометр', 'Статус'], rows, w => {
+      const cells = wbCells(w).replace('</td>', `</td><td>${esc(w.driver_name || '—')}</td>`);
+      const tr = el('tr', 'click', cells);
+      tr.onclick = () => openWaybill(w);
+      return tr;
+    }, 'За выбранный период листов нет. Листы появляются здесь, когда водители выпускают их в приложении.');
+  };
+  // «Сформировать»: видно, что нажалось, и сколько нашлось.
+  $('#go').onclick = async () => {
+    const b = $('#go'); b.disabled = true; b.textContent = 'Загружаю…';
+    try { await load(); toast(rows.length ? `Найдено: ${rows.length}` : 'За выбранный период ничего нет'); }
+    catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = 'Сформировать';
+  };
+  $('#csv').onclick = () => {
+    if (!rows.length) return toast('Нечего выгружать');
+    downloadCsv('putevye-listy.csv', [['Номер', 'Водитель', 'Машина', 'Госномер', 'Выезд', 'Действует до', 'Возврат', 'Одометр выезд', 'Одометр возврат', 'Медосмотр', 'Техконтроль'],
+      ...rows.map(w => { const s = w.snapshot || {}; return [w.number, w.driver_name, s.vehicle_brand_model, s.vehicle_plate, dt(w.start_at), dt(w.end_at),
+        w.closed_at ? dt(w.closed_at) : '', w.odometer_start, w.odometer_end ?? '', s.med_check_at ? dt(s.med_check_at) : '', s.tech_check_at ? dt(s.tech_check_at) : '']; })]);
+  };
+  await load();
+}
+
+function openWaybill(w) {
+  const s = w.snapshot || {};
+  const row = (k, val) => `<tr><td class="muted" style="padding:6px 10px;border:0;width:190px">${k}</td><td style="padding:6px 10px;border:0;font-weight:600">${esc(val || '—')}</td></tr>`;
+  const m = modal(`Путевой лист № ${w.number}`, `
+    <div id="wb-print">
+      <div style="text-align:center;margin-bottom:14px">
+        <div style="font-size:18px;font-weight:800">ПУТЕВОЙ ЛИСТ № ${esc(w.number)}</div>
+        <div class="muted" style="font-size:13px">легкового такси · по приказу Минтранса России № 390 от 28.09.2022</div>
+      </div>
+      <table>
+        ${row('Организация', s.org_full_name || s.ip_name)}
+        ${row('ОГРН / ИНН', [s.ogrnip, s.inn].filter(Boolean).join(' / '))}
+        ${row('Адрес', s.org_address)}
+        ${row('Водитель', s.full_name || w.driver_name)}
+        ${row('Вод. удостоверение', [s.license_series_number, s.license_class && ('кат. ' + s.license_class)].filter(Boolean).join(' · '))}
+        ${row('СНИЛС / ИНН вод.', [s.snils, s.driver_inn].filter(Boolean).join(' / '))}
+        ${row('Автомобиль', [s.vehicle_brand_model, s.vehicle_plate].filter(Boolean).join(' · '))}
+        ${row('Гаражный / табельный', [s.garage_number, s.tabel_number].filter(Boolean).join(' / '))}
+        ${row('Выезд', dt(w.start_at))}
+        ${row('Действует до', dt(w.end_at))}
+        ${row('Возврат', w.closed_at ? dt(w.closed_at) : 'смена не закрыта')}
+        ${row('Одометр', `${w.odometer_start || 0} км${w.odometer_end ? ' → ' + w.odometer_end + ' км' : ''}`)}
+        ${row('Медосмотр', s.med_check_at ? `пройден ${dOnly(s.med_check_at)} ${tOnly(s.med_check_at)} · ${s.medic_name || ''} ${s.med_org_name || ''}` : 'нет отметки')}
+        ${row('Техконтроль', s.tech_check_at ? `пройден ${dOnly(s.tech_check_at)} ${tOnly(s.tech_check_at)} · ${s.controller_name || ''}` : 'нет отметки')}
+      </table>
+    </div>
+    <div style="height:18px"></div>
+    <div class="actions">
+      ${w.user_id ? `<a class="btn ghost" href="#/drivers/${w.user_id}">Карточка водителя</a>` : ''}
+      <button class="btn ghost" id="wb-close">Закрыть</button>
+      <button class="btn" id="wb-print-btn">Печать / PDF</button>
+    </div>`);
+  $('#wb-close', m).onclick = closeModal;
+  $('#wb-print-btn', m).onclick = () => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист</title>
+      <style>body{font-family:Arial,sans-serif;padding:28px;color:#111}table{width:100%;border-collapse:collapse}td{padding:6px 10px;font-size:14px}.muted{color:#666}</style>
+      </head><body>${$('#wb-print', m).innerHTML}</body></html>`;
+    // В приложении новых окон нет — приложение само строит бланк листа (PDF).
+    if (inApp()) { window.MirParkApp.postMessage('waybill:' + w.id); return; }
+    const win = window.open('', '_blank');
+    if (!win) return toast('Браузер заблокировал окно печати — разрешите всплывающие окна');
+    win.document.write(html);
+    win.document.close();
+    setTimeout(() => win.print(), 300);
+  };
+}
+
+async function pageExpiring() {
+  const v = $('#view');
+  v.innerHTML = head('Истекающие документы', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
+    <div class="toolbar"><select id="days" style="max-width:200px">
+      <option value="30">В ближайшие 30 дней</option><option value="60">60 дней</option><option value="90">90 дней</option><option value="3650">Все со сроком</option></select>
+      <select id="kind" style="max-width:220px"><option value="">Все документы</option><option value="license">Водительские удостоверения</option>
+      <option value="osago">ОСАГО</option><option value="osgop">ОСГОП</option><option value="diagnostic">Диагностические карты</option><option value="employee">Допуски медиков и техников</option></select>
+    </div><div id="list"></div>`;
+  let rows = [];
+  const href = d => d.kind === 'license' ? '#/drivers/' + d.target_id : d.kind === 'employee' ? '#/employees/' + d.target_id : '#/vehicles/' + d.target_id;
+  const load = async () => {
+    const all = await db(sb.rpc('admin_expiring', { p_days: +$('#days').value })) || [];
+    rows = all.filter(d => !$('#kind').value || d.kind === $('#kind').value);
+    pagedTable($('#list'), ['Документ', 'Кого касается', 'Действует до', 'Осталось'], rows, d => {
+      const left = d.days_left;
+      const color = left < 0 ? 'var(--red)' : left <= 7 ? 'var(--orange)' : 'var(--gold-ink)';
+      return trClick(`<td><b>${esc(d.title)}</b></td><td>${esc(d.who || '—')}</td><td>${dOnly(d.expires)}</td>
+        <td style="color:${color};font-weight:700">${left < 0 ? `просрочен на ${-left} дн.` : left === 0 ? 'сегодня' : `${left} дн.`}</td>`, href(d));
+    }, 'Ближайших сроков нет ✅');
+  };
+  $('#days').onchange = $('#kind').onchange = () => load().catch(e => toast(errMsg(e)));
+  $('#csv').onclick = () => rows.length ? downloadCsv('istekayushchie-dokumenty.csv',
+    [['Документ', 'Кого касается', 'Действует до', 'Осталось дней'], ...rows.map(d => [d.title, d.who, dOnly(d.expires), d.days_left])]) : toast('Нечего выгружать');
+  await load();
+}
+
+async function pageShifts() {
+  const rows = await db(sb.rpc('admin_open_shifts')) || [];
+  const v = $('#view');
+  v.innerHTML = head('Незакрытые смены', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
+    <p class="muted" style="margin:-8px 0 14px">Срок путевого листа истёк, а водитель не закрыл смену.</p><div id="list"></div>`;
+  pagedTable($('#list'), ['№ ЭПЛ', 'ФИО водителя', 'Телефон', 'Начало смены', 'Закрыть до', 'Просрочена на'], rows, s => trClick(`
+    <td><b>№${esc(s.number)}</b></td><td>${esc(s.driver_name || '—')}</td>
+    <td>${s.phone ? `<a href="tel:+${esc(digits(s.phone))}" style="color:var(--gold-ink)">${phoneFmt(s.phone)}</a>` : '—'}</td>
+    <td>${dt(s.start_at)}</td><td>${dt(s.end_at)}</td>
+    <td style="color:var(--red);font-weight:700">${s.hours_overdue >= 24 ? Math.floor(s.hours_overdue / 24) + ' дн. ' + (s.hours_overdue % 24) + ' ч' : s.hours_overdue + ' ч'}</td>`, '#/drivers/' + s.user_id),
+    'Все смены закрыты вовремя ✅');
+  $('#csv').onclick = () => rows.length ? downloadCsv('nezakrytye-smeny.csv',
+    [['№ ЭПЛ', 'Водитель', 'Телефон', 'Начало', 'Закрыть до', 'Просрочка, ч'], ...rows.map(s => [s.number, s.driver_name, s.phone, dt(s.start_at), dt(s.end_at), s.hours_overdue])]) : toast('Нечего выгружать');
+}
+
+async function pagePayments() {
+  await loadDrivers();
+  const v = $('#view');
+  v.innerHTML = head('Платежи', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
+    <div class="toolbar">
+      <select id="kind" style="max-width:200px"><option value="">Все операции</option><option value="in">Пополнения</option><option value="out">Списания</option></select>
+      ${periodInputs()}<button class="btn dark" id="go">Сформировать</button>
+    </div><div class="minis" id="sum" style="margin:0 0 14px"></div><div id="list"></div>`;
+  const nameOf = uid => { const d = DRIVERS.find(x => x.id === uid); return d ? (d.full_name || phoneFmt(d.phone)) : '—'; };
+  let rows = [];
+  const load = async () => {
+    const [from, to] = periodRange();
+    let q = sb.from('balance_ops').select('*').order('at', { ascending: false }).limit(5000);
+    if (from) q = q.gte('at', from.toISOString());
+    if (to) q = q.lt('at', to.toISOString());
+    if ($('#kind').value === 'in') q = q.gt('amount_kopecks', 0);
+    if ($('#kind').value === 'out') q = q.lt('amount_kopecks', 0);
+    rows = await db(q) || [];
+    const inc = rows.filter(o => o.amount_kopecks > 0).reduce((a, o) => a + o.amount_kopecks, 0);
+    const out = rows.filter(o => o.amount_kopecks < 0).reduce((a, o) => a - o.amount_kopecks, 0);
+    $('#sum').innerHTML = `<div class="mini"><b style="color:var(--green)">${rub(inc)}</b><span>пополнения</span></div>
+      <div class="mini"><b>${rub(out)}</b><span>списания (в т.ч. за ЭПЛ)</span></div><div class="mini"><b>${rows.length}</b><span>операций</span></div>`;
+    pagedTable($('#list'), ['Дата', 'Водитель', 'Операция', 'Сумма', 'Комментарий'], rows, o => trClick(`
+      <td class="muted">${dt(o.at)}</td><td><b>${esc(nameOf(o.user_id))}</b></td><td>${esc(o.title)}</td>
+      <td style="font-weight:700;color:${o.amount_kopecks > 0 ? 'var(--green)' : 'var(--red)'}">${o.amount_kopecks > 0 ? '+' : ''}${rub(o.amount_kopecks)}</td>
+      <td class="muted">${esc(o.note)}</td>`, '#/drivers/' + o.user_id), 'За выбранный период операций нет. Пополнить баланс водителю — в его карточке, кнопка «Пополнить».');
+  };
+  // «Сформировать»: видно, что нажалось, и сколько нашлось.
+  $('#go').onclick = async () => {
+    const b = $('#go'); b.disabled = true; b.textContent = 'Загружаю…';
+    try { await load(); toast(rows.length ? `Найдено: ${rows.length}` : 'За выбранный период ничего нет'); }
+    catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = 'Сформировать';
+  };
+  $('#csv').onclick = () => rows.length ? downloadCsv('platezhi.csv',
+    [['Дата', 'Водитель', 'Операция', 'Сумма, ₽', 'Комментарий'], ...rows.map(o => [dt(o.at), nameOf(o.user_id), o.title, (o.amount_kopecks / 100).toFixed(2).replace('.', ','), o.note])]) : toast('Нечего выгружать');
+  await load();
+}
+
+async function pageInactive() {
+  await loadDrivers();
+  const v = $('#view');
+  v.innerHTML = head('Неактивные водители', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
+    <div class="toolbar"><label style="margin:0">Не выпускали ЭПЛ более</label>
+      <select id="days" style="max-width:140px">${[7, 14, 30, 60, 90].map(n => `<option value="${n}" ${n === 30 ? 'selected' : ''}>${n} дней</option>`).join('')}</select>
+      <label class="check" style="margin:0"><input type="checkbox" id="never" checked> включая тех, кто не выпускал ни разу</label>
+    </div><div id="list"></div>`;
+  let rows = [];
+  const draw = () => {
+    const lim = Date.now() - +$('#days').value * 86400000, never = $('#never').checked;
+    rows = DRIVERS.filter(d => !d.is_blocked && (d.last_waybill ? new Date(d.last_waybill).getTime() < lim : never))
+      .sort((a, b) => new Date(a.last_waybill || 0) - new Date(b.last_waybill || 0));
+    pagedTable($('#list'), ['ФИО', 'Телефон', 'Организация', 'Последний ЭПЛ', 'Всего ЭПЛ', 'Баланс'], rows, d => trClick(`
+      <td><b>${esc(d.full_name || 'Без имени')}</b></td><td>${phoneFmt(d.phone)}</td><td>${esc(d.org_name || '—')}</td>
+      <td>${d.last_waybill ? dOnly(d.last_waybill) : '<span class="muted">ни разу</span>'}</td><td>${d.waybills_count || 0}</td><td>${rub(d.balance_kopecks)}</td>`, '#/drivers/' + d.id),
+      'Неактивных водителей нет');
+  };
+  $('#days').onchange = $('#never').onchange = draw;
+  $('#csv').onclick = () => rows.length ? downloadCsv('neaktivnye-voditeli.csv',
+    [['ФИО', 'Телефон', 'Организация', 'Последний ЭПЛ', 'Всего ЭПЛ', 'Баланс, ₽'], ...rows.map(d => [d.full_name, phoneFmt(d.phone), d.org_name, d.last_waybill ? dOnly(d.last_waybill) : 'ни разу', d.waybills_count, (d.balance_kopecks / 100).toFixed(2).replace('.', ',')])]) : toast('Нечего выгружать');
+  draw();
+}
+
+async function pageAudit() {
+  const rows = await db(sb.rpc('admin_audit', { p_limit: 1000 })) || [];
+  const v = $('#view');
+  v.innerHTML = head('Журнал действий') + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:760px">Все действия владельца и диспетчеров: пополнения, блокировки, пароли, настройки. Журнал нельзя изменить или удалить.</p>
+    <div class="toolbar"><input id="q" placeholder="Поиск по сотруднику, действию или водителю…"></div><div id="list"></div>`;
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase();
+    pagedTable($('#list'), ['Когда', 'Кто', 'Действие', 'Кого касается'],
+      rows.filter(a => !q || [a.actor_name, a.title, a.target_name].join(' ').toLowerCase().includes(q)),
+      a => el('tr', null, `<td class="muted" style="white-space:nowrap">${dt(a.at)}</td><td><b>${esc(a.actor_name)}</b></td><td>${esc(a.title)}</td><td>${esc(a.target_name || '—')}</td>`),
+      'Записей пока нет');
+  };
+  $('#q').oninput = draw;
+  draw();
+}
+
+// ═══ ИМПОРТ ИЗ ФАЙЛА ═══════════════════════════════════════════════
+// Колонки шаблона: [поле, заголовок в Excel, обязательное]
+const IMPORT = {
+  cars: { title: 'Автомобили', cols: [
+    ['plate', 'Госномер', true], ['brand_model', 'Марка и модель', true], ['garage_number', 'Гаражный номер'],
+    ['vehicle_class', 'Класс ТС'], ['permit_number', 'Номер разрешения'], ['sts', 'СТС'], ['vin', 'VIN'],
+    ['year', 'Год выпуска'], ['color', 'Цвет'], ['osgop', 'ОСГОП (номер полиса)'], ['osgop_expiry', 'ОСГОП до'],
+    ['osago_expiry', 'ОСАГО до'], ['diagnostic_expiry', 'Диагн. карта до']] },
+  drivers: { title: 'Водители', cols: [
+    ['full_name', 'ФИО', true], ['phone', 'Телефон', true], ['password', 'Пароль'], ['email', 'Email'],
+    ['birth_date', 'Дата рождения'], ['driver_inn', 'ИНН'], ['snils', 'СНИЛС'], ['license_series_number', 'Номер ВУ'],
+    ['license_issue_date', 'ВУ выдано'], ['license_expiry', 'ВУ до'],
+    ['tabel_number', 'Табельный номер'], ['car_plate', 'Госномер машины'], ['org_inn', 'ИНН организации']] },
+};
+const IMP_DATES = new Set(['osgop_expiry', 'osago_expiry', 'diagnostic_expiry', 'birth_date', 'license_issue_date', 'license_expiry']);
+let XLSX_P = null;
+/// Модуль Excel тяжёлый (~900 КБ) — грузим только на странице импорта.
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return XLSX_P ||= new Promise((ok, no) => {
+    const s = el('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = ok;
+    s.onerror = () => { XLSX_P = null; no(new Error('Не удалось загрузить модуль Excel. Проверьте интернет.')); };
+    document.head.appendChild(s);
+  });
+}
+const toRuDate = val => {
+  if (val instanceof Date && !isNaN(val)) return `${String(val.getDate()).padStart(2, '0')}.${String(val.getMonth() + 1).padStart(2, '0')}.${val.getFullYear()}`;
+  const s = String(val ?? '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : s;
+};
+const genPass = () => {
+  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from(crypto.getRandomValues(new Uint32Array(10)), n => a[n % a.length]).join('');
+};
+
+let IMP_KIND = 'cars';
+async function pageImport() {
+  await Promise.all([loadCars(), loadDrivers(), loadOrgs()]);
+  const v = $('#view');
+  v.innerHTML = head('Импорт из файла') + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:780px">Массовая загрузка автомобилей и водителей из Excel (.xlsx) или CSV, до 2000 строк.
+      Сначала загрузите <b>машины</b>, потом <b>водителей</b> — тогда машина закрепится за водителем по госномеру.</p>
+    <div class="toolbar"><div class="chips" id="kinds">
+      ${Object.entries(IMPORT).map(([k, x]) => `<button class="chip ${k === IMP_KIND ? 'on' : ''}" data-k="${k}">${x.title}</button>`).join('')}
+    </div></div>
+    <div class="card">
+      <div class="row wrap"><button class="btn ghost" id="tpl">⬇ Скачать шаблон</button>
+        <input type="file" id="file" accept=".xlsx,.xls,.csv" style="max-width:360px"></div>
+      <div class="hint" id="cols" style="margin-top:10px"></div>
+    </div>
+    <div id="preview" style="margin-top:14px"></div>`;
+  const cfg = () => IMPORT[IMP_KIND];
+  const drawCols = () => {
+    $('#cols').innerHTML = 'Колонки: ' + cfg().cols.map(([, t, req]) => req ? `<b>${t}*</b>` : t).join(', ') +
+      (IMP_KIND === 'drivers' ? '. Пустой «Пароль» — сгенерируем и дадим скачать списком. Без «ИНН организации» — основная организация.' : '.') +
+      ' Даты — дд.мм.гггг или датой Excel.';
+    $('#preview').innerHTML = '';
+    $('#file').value = '';
+  };
+  $('#kinds').onclick = e => { const b = e.target.closest('button'); if (!b) return; IMP_KIND = b.dataset.k; $$('#kinds .chip').forEach(x => x.classList.toggle('on', x === b)); drawCols(); };
+  drawCols();
+
+  $('#tpl').onclick = async () => {
+    try {
+      await loadXlsx();
+      const ws = XLSX.utils.aoa_to_sheet([cfg().cols.map(([, t]) => t)]);
+      ws['!cols'] = cfg().cols.map(() => ({ wch: 20 }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, cfg().title);
+      const name = `mirpark-shablon-${IMP_KIND}.xlsx`;
+      if (inApp()) {   // в приложении скачивания нет — файл отдаём приложению
+        window.MirParkApp.postMessage('file:' + JSON.stringify({ name, base64: XLSX.write(wb, { bookType: 'xlsx', type: 'base64' }),
+          mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      } else XLSX.writeFile(wb, name);
+    } catch (e) { toast(errMsg(e)); }
+  };
+
+  $('#file').onchange = async () => {
+    const f = $('#file').files[0]; if (!f) return;
+    try {
+      await loadXlsx();
+      const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
+      const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      if (!raw.length) return toast('В файле нет строк');
+      if (raw.length > 2000) return toast('Больше 2000 строк — разбейте файл на части');
+      const norm = s => String(s).toLowerCase().replace(/[*\s]/g, '');
+      const byHead = new Map(cfg().cols.map(([k, t]) => [norm(t), k]));
+      const rows = raw.map(r => {
+        const o = {};
+        for (const [h, val] of Object.entries(r)) {
+          const k = byHead.get(norm(h)); if (!k) continue;
+          o[k] = IMP_DATES.has(k) ? toRuDate(val) : String(val ?? '').trim();
+        }
+        return o;
+      });
+      validateImport(rows);
+      drawPreview(rows);
+    } catch (e) { toast(errMsg(e)); }
+  };
+
+  function validateImport(rows) {
+    const seen = new Set();
+    rows.forEach(r => {
+      r._err = ''; r._warn = '';
+      const miss = cfg().cols.filter(([k, , req]) => req && !r[k]).map(([, t]) => t);
+      if (miss.length) { r._err = 'нет: ' + miss.join(', '); return; }
+      if (IMP_KIND === 'cars') {
+        const key = plateKey(r.plate);
+        if (seen.has(key)) r._err = 'повтор госномера в файле';
+        else if (CARS.some(c => plateKey(c.plate) === key)) r._err = 'уже есть в гараже — пропустим';
+        seen.add(key);
+      } else {
+        const ph = digits(r.phone);
+        if (ph.length < 10) r._err = 'неверный телефон';
+        else if (seen.has(ph)) r._err = 'повтор телефона в файле';
+        else if (DRIVERS.some(d => digits(d.phone) === ph)) r._err = 'такой водитель уже есть — пропустим';
+        seen.add(ph);
+        if (r.password && r.password.length < 8) r._err = 'пароль короче 8 символов';
+        if (r.car_plate && !CARS.some(c => plateKey(c.plate) === plateKey(r.car_plate))) r._warn = 'машины нет в гараже — без машины';
+        if (r.org_inn && !ORGS.some(o => digits(o.inn) === digits(r.org_inn))) r._warn = (r._warn ? r._warn + '; ' : '') + 'организация не найдена — основная';
+      }
+    });
+  }
+
+  function drawPreview(rows) {
+    const ok = rows.filter(r => !r._err);
+    const show = cfg().cols.slice(0, 5);
+    $('#preview').innerHTML = `
+      <div class="row wrap" style="margin-bottom:10px"><b>${rows.length} строк:</b>
+        <span class="pill ok">${ok.length} загрузим</span>${rows.length - ok.length ? `<span class="pill no">${rows.length - ok.length} пропустим</span>` : ''}
+        <div class="sp"></div><button class="btn" id="go" ${ok.length ? '' : 'disabled'}>Загрузить ${ok.length}</button></div>
+      <div id="prog" class="hint"></div><div id="ptbl"></div>`;
+    pagedTable($('#ptbl'), ['#', ...show.map(([, t]) => t), 'Проверка'], rows.map((r, i) => ({ ...r, _i: i + 2 })), r => el('tr', null, `
+      <td class="muted">${r._i}</td>${show.map(([k]) => `<td>${esc(r[k] || '—')}</td>`).join('')}
+      <td>${r._err ? `<span class="pill no">${esc(r._err)}</span>` : r._warn ? `<span class="pill warn">${esc(r._warn)}</span>` : '<span class="pill ok">ок</span>'}</td>`), '', 50);
+    $('#go').onclick = () => runImport(ok);
+  }
+
+  async function runImport(rows) {
+    $('#go').disabled = true;
+    const prog = t => $('#prog').textContent = t;
+    let done = 0, failed = [];
+    if (IMP_KIND === 'cars') {
+      for (let i = 0; i < rows.length; i += 50) {
+        const part = rows.slice(i, i + 50).map(r => {
+          const o = { park_id: MY.park_id, status: 'active' };
+          cfg().cols.forEach(([k]) => { if (r[k]) o[k] = r[k]; });
+          return o;
+        });
+        try { await db(sb.from('vehicles').insert(part)); done += part.length; }
+        catch (e) {
+          // пачка не прошла — пробуем по одной, чтобы найти виноватую строку
+          for (const o of part) {
+            try { await db(sb.from('vehicles').insert(o)); done++; }
+            catch (e2) { failed.push([o.plate, errMsg(e2)]); }
+          }
+        }
+        prog(`Загружено ${done} из ${rows.length}…`);
+      }
+      await loadCars();
+    } else {
+      const primary = ORGS.find(o => o.is_primary)?.id || null;
+      const creds = [];
+      for (const r of rows) {
+        const pass = r.password || genPass();
+        const car = r.car_plate ? CARS.find(c => plateKey(c.plate) === plateKey(r.car_plate)) : null;
+        const org = r.org_inn ? ORGS.find(o => digits(o.inn) === digits(r.org_inn)) : null;
+        const profile = { organization_id: org?.id || primary, driver_phone: '+' + normPhone(r.phone) };
+        ['full_name', 'email', 'birth_date', 'driver_inn', 'snils', 'license_series_number', 'license_issue_date',
+         'license_expiry', 'tabel_number'].forEach(k => { if (r[k]) profile[k] = r[k]; });
+        profile.license_class = 'B';
+        if (car) { if (car.osgop) profile.osgop = car.osgop; if (car.permit_number) profile.permit_number = car.permit_number; }
+        try {
+          const { id } = await callApi({ action: 'create_driver', phone: r.phone, password: pass, profile, park_id: MY.park_id });
+          if (car && !car.user_id) await db(sb.from('vehicles').update({ user_id: id }).eq('id', car.id));
+          creds.push([r.full_name, '+' + digits(r.phone), pass, car?.plate || '']);
+          done++;
+        } catch (e) { failed.push([r.full_name, errMsg(e)]); }
+        prog(`Создано ${done} из ${rows.length}…`);
+      }
+      await loadDrivers();
+      if (creds.length) {
+        const b = el('button', 'btn dark', '⬇ Скачать логины и пароли');
+        b.onclick = () => downloadCsv('mirpark-voditeli-paroli.csv', [['ФИО', 'Логин (телефон)', 'Пароль', 'Машина'], ...creds]);
+        $('#prog').after(b);
+      }
+    }
+    prog(`Готово: ${done} из ${rows.length}.` + (failed.length ? ` Не загрузились: ${failed.map(([n, m]) => `${n} (${m})`).join('; ')}` : ''));
+    toast(`Импорт завершён: ${done} шт.`);
+  }
+}
+
+// ═══ ДТП ═══════════════════════════════════════════════════════════
+const ACC_ST = { new: ['Новое', 'warn'], in_work: ['В работе', 'ok'], closed: ['Закрыто', ''] };
+async function wbNumbers(ids) {
+  const list = [...new Set(ids.filter(Boolean))];
+  if (!list.length) return {};
+  const rows = await db(sb.from('waybills').select('id,number').in('id', list)) || [];
+  return Object.fromEntries(rows.map(w => [w.id, w.number]));
+}
+async function pageAccidents() {
+  await loadDrivers();
+  const rows = await db(sb.from('accidents').select('*').order('happened_at', { ascending: false }).limit(1000)) || [];
+  const nums = await wbNumbers(rows.map(a => a.waybill_id));
+  const drv = id => DRIVERS.find(d => d.id === id);
+  const v = $('#view');
+  v.innerHTML = head('ДТП', `<button class="btn" id="add">+ Записать ДТП</button>`) + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:780px">Водители сообщают о ДТП из приложения (с фото) — вам сразу приходит уведомление. Смените статус на «В работе» или «Закрыто» и напишите комментарий: водитель увидит ответ. Парк может записать ДТП и сам.</p>
+    <div class="toolbar"><select id="st" style="max-width:200px"><option value="">Все статусы</option>
+      ${Object.entries(ACC_ST).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></div><div id="list"></div>`;
+  const draw = () => {
+    const st = $('#st').value;
+    pagedTable($('#list'), ['Дата', 'ЭПЛ', 'Водитель', 'Телефон', 'Статус', 'Медиа', 'Описание'], rows.filter(a => !st || a.status === st), a => {
+      const d = drv(a.user_id), [t, cls] = ACC_ST[a.status] || ['—', ''];
+      const tr = el('tr', 'click', `<td class="muted">${dt(a.happened_at)}</td><td>${a.waybill_id ? '№' + esc(nums[a.waybill_id] || '—') : '—'}</td>
+        <td><b>${esc(d?.full_name || '—')}</b>${a.vehicle_plate ? `<div class="muted" style="font-size:12px">${esc(a.vehicle_plate)}</div>` : ''}</td>
+        <td>${d ? phoneFmt(d.phone) : '—'}</td><td><span class="pill ${cls}">${t}</span></td>
+        <td>${(a.media || []).length ? `📷 ${(a.media || []).length}` : '—'}</td><td>${esc((a.description || '').slice(0, 80))}</td>`);
+      tr.onclick = () => accidentModal(a);
+      return tr;
+    }, 'ДТП не было');
+  };
+  $('#st').onchange = draw;
+  $('#add').onclick = () => accidentModal(null);
+  draw();
+}
+function accidentModal(a) {
+  const x = a || { status: 'new', media: [], happened_at: new Date().toISOString() };
+  const local = s => { const d = new Date(s); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const media = [...(x.media || [])];
+  const m = modal(a ? 'ДТП' : 'Новое ДТП', `
+    <div class="grid2" id="af">
+      ${fSel('user_id', 'Водитель', [['', '— не выбран —'], ...DRIVERS.map(d => [d.id, d.full_name || phoneFmt(d.phone)])], x.user_id || '')}
+      ${fIn('vehicle_plate', 'Госномер', x.vehicle_plate)}
+      <div><label>Когда</label><input type="datetime-local" id="a-at" value="${local(x.happened_at)}"></div>
+      ${fSel('status', 'Статус', Object.entries(ACC_ST).map(([k, [t]]) => [k, t]), x.status)}
+      ${fIn('place', 'Место', x.place, { cls: 'full', ph: 'адрес или перекрёсток' })}
+      ${fTxt('description', 'Что произошло', x.description)}
+      ${fTxt('admin_note', 'Заметка парка (водитель не видит)', x.admin_note, { rows: 2 })}
+      <div class="full"><label>Фото и видео</label><div class="row wrap" id="a-media"></div>
+        <input type="file" id="a-file" accept="image/*,video/*" multiple style="margin-top:8px"></div>
+    </div>
+    <div style="height:16px"></div>
+    <div class="actions">${a ? '<button class="btn danger" id="a-del">Удалить</button><div class="sp"></div>' : ''}
+      <button class="btn ghost" id="a-no">Отмена</button><button class="btn" id="a-ok">Сохранить</button></div>`);
+  const drawMedia = () => $('#a-media', m).innerHTML = media.length ? media.map(u => /\.(mp4|mov|webm)(\?|$)/i.test(u)
+    ? `<a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener">🎥 видео</a>`
+    : `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" style="width:86px;height:86px;object-fit:cover;border-radius:10px"></a>`).join('') : '<span class="muted">нет</span>';
+  drawMedia();
+  $('#a-no', m).onclick = closeModal;
+  $('#a-ok', m).onclick = async () => {
+    const f = collect($('#af', m));
+    f.user_id = f.user_id || null;
+    f.happened_at = $('#a-at', m).value ? new Date($('#a-at', m).value).toISOString() : new Date().toISOString();
+    $('#a-ok', m).disabled = true;
+    try {
+      for (const file of $('#a-file', m).files) {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        media.push(await uploadImage(file, `accidents/park/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`));
+      }
+      f.media = media;
+      if (a) await db(sb.from('accidents').update(f).eq('id', a.id));
+      else await db(sb.from('accidents').insert({ ...f, park_id: MY.park_id }));
+      closeModal(); toast('Сохранено'); pageAccidents();
+    } catch (e) { $('#a-ok', m).disabled = false; toast(errMsg(e)); }
+  };
+  if (a) $('#a-del', m).onclick = async () => {
+    if (!confirm('Удалить запись о ДТП?')) return;
+    try { await db(sb.from('accidents').delete().eq('id', a.id)); closeModal(); toast('Удалено'); pageAccidents(); }
+    catch (e) { toast(errMsg(e)); }
+  };
+}
+
+// ═══ СПОРЫ ПО ДАННЫМ ЭПЛ ═══════════════════════════════════════════
+const DISP_ST = { new: ['Новый', 'warn'], resolved: ['Исправлено', 'ok'], rejected: ['Отклонён', 'no'] };
+async function pageDisputes() {
+  await loadDrivers();
+  const rows = await db(sb.from('epl_disputes').select('*').order('created_at', { ascending: false }).limit(1000)) || [];
+  const nums = await wbNumbers(rows.map(r => r.waybill_id));
+  const v = $('#view');
+  v.innerHTML = head('Споры по данным путевого листа') + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:780px">Водители пишут из приложения, если в листе неверные данные (ФИО, документы, машина).
+      «Исправлено» сразу вносит ФИО, ВУ, СНИЛС и ИНН из обращения в карточку водителя; машину и организацию правьте в их карточках.
+      Водитель увидит ваш ответ в приложении.</p>
+    <div class="toolbar"><select id="st" style="max-width:200px"><option value="">Все</option>
+      ${Object.entries(DISP_ST).map(([k, [t]]) => `<option value="${k}" ${k === 'new' ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div id="list"></div>`;
+  const draw = () => {
+    const st = $('#st').value;
+    pagedTable($('#list'), ['Дата', 'Водитель', 'Лист', 'Комментарий водителя', 'Что изменилось', 'Статус', ''], rows.filter(r => !st || r.status === st), r => {
+      const d = DRIVERS.find(x => x.id === r.user_id), [t, cls] = DISP_ST[r.status] || ['—', ''];
+      const ch = (r.changes || []).map(c => `<div><b>${esc(c.field)}:</b> ${esc(c.was || '—')} → ${esc(c.should || '—')}</div>`).join('');
+      const tr = el('tr', null, `<td class="muted">${dt(r.created_at)}</td>
+        <td>${d ? `<a href="#/drivers/${d.id}" style="color:var(--gold-ink);font-weight:600">${esc(d.full_name || phoneFmt(d.phone))}</a>` : '—'}</td>
+        <td>${r.waybill_id ? '№' + esc(nums[r.waybill_id] || '—') : '—'}</td><td>${esc(r.comment || '—')}</td>
+        <td style="font-size:13px">${ch || '—'}</td><td><span class="pill ${cls}">${t}</span>${r.admin_note ? `<div class="hint">${esc(r.admin_note)}</div>` : ''}</td>
+        <td style="text-align:right;white-space:nowrap">${r.status === 'new' ? '<button class="btn sm" data-s="resolved">Исправлено</button> <button class="btn ghost sm" data-s="rejected">Отклонить</button>' : ''}</td>`);
+      const FIX = { 'ФИО': 'full_name', 'Водительское удостоверение': 'license_series_number', 'СНИЛС': 'snils', 'ИНН': 'driver_inn' };
+      const fixRows = (r.changes || []).filter(c => FIX[c.field] && String(c.should || '').trim());
+      const fix = Object.fromEntries(fixRows.map(c => [FIX[c.field], String(c.should).trim().replace(/\s+/g, ' ')]));
+      const fixTxt = fixRows.map(c => `${c.field}: ${c.should}`).join('; ');
+      $$('[data-s]', tr).forEach(b => b.onclick = async () => {
+        const note = await askText(b.dataset.s === 'resolved' ? 'Ошибка исправлена' : 'Отклонить обращение', {
+          label: b.dataset.s === 'resolved'
+            ? (fixTxt ? `В карточку водителя будет внесено — ${fixTxt}. Что ответить водителю?` : 'Что исправили? Водитель увидит ответ в приложении')
+            : 'Почему отклонено? Водитель увидит ответ в приложении',
+          textarea: true, ok: b.dataset.s === 'resolved' ? 'Отметить исправленным' : 'Отклонить',
+          ph: b.dataset.s === 'resolved' ? 'например: ФИО исправили по паспорту' : 'например: данные совпадают с документами' });
+        if (note === null) return;
+        try {
+          const applyFix = b.dataset.s === 'resolved' && Object.keys(fix).length && r.user_id;
+          if (applyFix) await db(sb.from('profiles').update(fix).eq('id', r.user_id));
+          await db(sb.from('epl_disputes').update({ status: b.dataset.s, admin_note: note.trim(), resolved_at: new Date().toISOString(), resolved_by: ME.id }).eq('id', r.id));
+          toast(applyFix ? 'Готово — данные водителя обновлены' : 'Готово'); pageDisputes();
+        } catch (e) { toast(errMsg(e)); }
+      });
+      return tr;
+    }, 'Споров нет');
+  };
+  $('#st').onchange = draw;
+  draw();
+}
+
+// ═══ КАРТОЧКИ ФРАХТОВЩИКА (QR из ФГИС «Такси») ═════════════════════
+async function pageCards() {
+  await loadDrivers();
+  const cars = await db(sb.from('vehicles').select('id,plate,brand_model,user_id,permit_number,fgis_data,fgis_checked_at').order('plate')) || [];
+  const drv = id => DRIVERS.find(d => d.id === id);
+  const withQr = cars.filter(c => c.fgis_data?.qr_url), unchecked = cars.filter(c => !c.fgis_data);
+  const bad = cars.filter(c => c.fgis_data && !/действ/i.test(c.fgis_data.status || ''));
+  const v = $('#view');
+  v.innerHTML = head('Карточки фрахтовщика') + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:780px">Карточка машины с QR-кодом из ФГИС «Такси» — её печатают и кладут в салон.
+      Карточка появляется после пробива машины по госномеру («Автомобили» → машина → «Найти в ФГИС»).</p>
+    <div class="minis" style="margin:0 0 14px">
+      <div class="mini"><b>${withQr.length}</b><span>с карточкой</span></div>
+      <div class="mini"><b>${unchecked.length}</b><span>ещё не пробиты в ФГИС</span></div>
+      <div class="mini"><b style="color:${bad.length ? 'var(--red)' : 'inherit'}">${bad.length}</b><span>запись в реестре не действует</span></div>
+    </div><div id="list"></div>`;
+  pagedTable($('#list'), ['Госномер', 'Машина', 'Водитель', 'Номер в реестре', 'Статус ФГИС', 'Перевозчик', 'Проверено', 'Карточка'], cars, c => {
+    const f = c.fgis_data, d = drv(c.user_id);
+    return el('tr', null, `<td><b>${esc(c.plate)}</b></td><td>${esc(c.brand_model || '—')}</td><td>${esc(d?.full_name || '—')}</td>
+      <td>${esc(f?.number || c.permit_number || '—')}</td><td>${f ? fgisPill(f.status) || '—' : '<span class="muted">не проверено</span>'}</td>
+      <td>${esc(f?.carriers?.[0]?.name || '—')}</td><td class="muted">${c.fgis_checked_at ? dOnly(c.fgis_checked_at) : '—'}</td>
+      <td>${f?.qr_url ? `<a class="btn ghost sm" href="${esc(f.qr_url)}" target="_blank" rel="noopener">PDF с QR</a>`
+        : `<a class="btn ghost sm" href="#/vehicles/${c.id}">Пробить</a>`}</td>`);
+  }, 'Машин пока нет. <a href="#/vehicles/new" style="color:var(--gold-ink);font-weight:600">Добавьте автомобиль</a> и пробейте его в ФГИС — здесь появится карточка с QR.');
+}
+
+// ═══ НАСТРОЙКИ ПАРКА ═══════════════════════════════════════════════
+async function pageSettings() {
+  const p = await loadPark();
+  const contacts = Array.isArray(p.contacts) ? p.contacts.map(c => ({ ...c })) : [];
+  const v = $('#view');
+  v.innerHTML = head('Настройки парка') + `
+    <div class="form">
+      <div class="note">Реквизиты, медик и техник теперь в разделах <a href="#/orgs" style="color:var(--gold-ink);font-weight:600">Организации</a>
+        и <a href="#/employees" style="color:var(--gold-ink);font-weight:600">Сотрудники</a>. Баннер для водителей — в <a href="#/announcements" style="color:var(--gold-ink);font-weight:600">Объявлениях</a>.</div>
+      <div class="card"><h3>Цена путевого листа</h3><div class="grid2">
+        <div><label>Цена одного ЭПЛ, ₽</label><input id="price" type="number" min="0" step="0.01" value="${((p.price_per_epl_kopecks ?? 100) / 100)}">
+          <div class="hint">Списывается с баланса водителя при выпуске листа.</div></div>
+      </div></div>
+      <div class="card"><h3>Логотип</h3><div class="grid2">
+        ${stampBox('logo', p.logo_url, 'Видят ваши водители в шапке приложения')}
+        <div>${p.logo_url ? '<button class="btn danger sm" id="logo-del">Удалить логотип</button>' : ''}</div>
+      </div></div>
+      <div class="card"><h3>Контакты для водителей</h3>
+        <p class="hint" style="margin:-8px 0 14px">Показываются в поддержке, при пополнении баланса и восстановлении пароля. Первый — основной.</p>
+        <div style="display:grid;gap:10px" id="contacts"></div>
+        <div style="height:10px"></div><button class="btn ghost sm" id="add-c">+ Добавить контакт</button>
+      </div>
+      <div class="actions"><button class="btn" id="save">Сохранить настройки</button></div>
+    </div>`;
+  previewOnPick(v, 'logo');
+  const drawC = () => {
+    const box = $('#contacts'); box.innerHTML = '';
+    contacts.forEach((c, i) => {
+      const r = el('div', 'row wrap', `
+        <input value="${esc(c.label || '')}" placeholder="Название" style="max-width:180px">
+        <input value="${esc(c.phone || '')}" placeholder="Телефон" style="max-width:220px">
+        <input value="${esc(c.whatsapp || '')}" placeholder="WhatsApp, если другой" style="max-width:220px">
+        <button class="btn danger sm">✕</button>`);
+      const [l, ph, wa] = $$('input', r);
+      l.oninput = () => c.label = l.value; ph.oninput = () => c.phone = ph.value; wa.oninput = () => c.whatsapp = wa.value;
+      $('button', r).onclick = () => { contacts.splice(i, 1); drawC(); };
+      box.appendChild(r);
+    });
+  };
+  drawC();
+  $('#add-c').onclick = () => { contacts.push({ label: '', phone: '', whatsapp: '' }); drawC(); };
+  if ($('#logo-del')) $('#logo-del').onclick = async () => {
+    if (!confirm('Удалить логотип?')) return;
+    try {
+      await sb.storage.from('park').remove([`${MY.park_id}/logo.png`]);
+      await db(sb.from('park_settings').update({ logo_url: '' }).eq('park_id', MY.park_id));
+      toast('Логотип удалён'); pageSettings();
+    } catch (e) { toast(errMsg(e)); }
+  };
+  $('#save').onclick = async () => {
+    const clean = contacts.filter(c => digits(c.phone).length >= 10);
+    const upd = {
+      price_per_epl_kopecks: Math.max(0, Math.round(parseFloat($('#price').value || '1') * 100)),
+      contacts: clean,
+      support_phone: clean[0]?.phone || '',
+      support_whatsapp: digits(clean[0]?.whatsapp || clean[0]?.phone || ''),
+    };
+    $('#save').disabled = true;
+    try {
+      const f = $('#logo').files[0];
+      if (f) upd.logo_url = await uploadImage(f, 'logo.png');
+      await db(sb.from('park_settings').update(upd).eq('park_id', MY.park_id));
+      toast('Настройки сохранены'); pageSettings();
+    } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
+  };
+}
+
+// ═══ ДИСПЕТЧЕРЫ ════════════════════════════════════════════════════
+async function pageStaff() {
+  if (!isOwner()) throw new Error('Диспетчеров назначает только владелец');
+  const rows = await db(sb.rpc('admin_staff')) || [];
+  const v = $('#view');
+  v.innerHTML = head('Диспетчеры', `<button class="btn" id="add">+ Назначить диспетчера</button>`) + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:760px">Диспетчер работает в кабинете наравне с владельцем: заводит водителей, пополняет баланс, меняет настройки.
+      Назначать и удалять диспетчеров может только владелец.</p><div id="list"></div>`;
+  pagedTable($('#list'), ['Сотрудник', 'Роль', 'Телефон', ''], rows, s => {
+    const owner = s.role === 'admin';
+    const tr = el('tr', null, `<td><b>${esc(s.full_name || 'Без имени')}</b></td><td>${owner ? 'Владелец' : 'Диспетчер'}</td><td>${phoneFmt(s.phone)}</td>
+      <td style="text-align:right">${owner ? '' : '<button class="btn ghost sm" data-a="pass">Пароль</button> <button class="btn danger sm" data-a="del">Удалить</button>'}</td>`);
+    $$('button', tr).forEach(b => b.onclick = async () => {
+      if (b.dataset.a === 'pass') {
+        await resetPassword(s);
+      } else {
+        if (!confirm(`Удалить диспетчера ${s.full_name || ''}? Он больше не сможет войти в кабинет.`)) return;
+        try { await callApi({ action: 'delete_driver', user_id: s.id }); toast('Удалён'); pageStaff(); } catch (e) { toast(errMsg(e)); }
+      }
+    });
+    return tr;
+  }, 'Диспетчеров пока нет');
+  $('#add').onclick = () => {
+    const m = modal('Новый диспетчер', `
+      <label>ФИО</label><input id="s-name"><div style="height:12px"></div>
+      <label>Телефон (логин)</label><input id="s-phone" placeholder="+7 900 000-00-00"><div style="height:12px"></div>
+      <label>Пароль</label><div class="row"><input id="s-pass" placeholder="минимум 8 символов" autocomplete="off"><button class="btn ghost" type="button" id="s-gen">Придумать</button></div>
+      <div class="hint">Передайте диспетчеру телефон и пароль — он войдёт в кабинет на сайте или в приложении.</div><div style="height:18px"></div>
+      <div class="actions"><button class="btn ghost" id="s-no">Отмена</button><button class="btn" id="s-ok">Назначить</button></div>`);
+    $('#s-no', m).onclick = closeModal;
+    $('#s-gen', m).onclick = () => { $('#s-pass', m).value = genPass(); };
+    $('#s-ok', m).onclick = async () => {
+      const phone = $('#s-phone', m).value.trim(), pass = $('#s-pass', m).value.trim(), name = $('#s-name', m).value.trim();
+      if (!name) return toast('Укажите ФИО');
+      if (digits(phone).length < 10) return toast('Укажите телефон');
+      if (pass.length < 8) return toast('Пароль минимум 8 символов');
+      busy($('#s-ok', m), true, 'Назначаю…');
+      try {
+        await callApi({ action: 'create_staff', phone, password: pass, profile: { full_name: name }, park_id: MY.park_id });
+        closeModal(); pageStaff(); showNewPass(name, normPhone(phone), pass, 'Диспетчер назначен');
+      } catch (e) { busy($('#s-ok', m), false); toast(errMsg(e)); }
+    };
+  };
+}
+
+// ═══ КОММУНИКАЦИИ ══════════════════════════════════════════════════
+async function pagePush() {
+  const v = $('#view');
+  v.innerHTML = head('Push-уведомления') + `
+    <div class="card" style="max-width:680px"><h3>Отправить всем водителям</h3>
+      <label>Заголовок</label><input id="bc-title" placeholder="например, Важно">
+      <div style="height:12px"></div>
+      <label>Текст уведомления</label><textarea id="bc-body" rows="5" placeholder="Сообщение для всех водителей…"></textarea>
+      <div style="height:12px"></div>
+      <label>Фото (необязательно)</label><input id="bc-file" type="file" accept="image/*">
+      <div class="hint">Сообщение появится у водителей в разделе «Сообщения» и придёт push-уведомлением на телефон — тем, кто разрешил уведомления в приложении.</div>
+      <div style="height:16px"></div><button class="btn" id="bc-send">Отправить всем</button>
+    </div>
+    <h3 style="margin:24px 0 10px">Отправленные</h3><div id="bc-list" style="display:grid;gap:12px;max-width:680px"></div>`;
+  const load = async () => {
+    const data = await db(sb.from('broadcasts').select('*').order('created_at', { ascending: false }).limit(50)) || [];
+    $('#bc-list').innerHTML = data.length ? '' : '<p class="muted">Пока ничего не отправляли</p>';
+    data.forEach(b => $('#bc-list').appendChild(el('div', 'card', `
+      ${b.title ? `<b>${esc(b.title)}</b><div style="height:6px"></div>` : ''}
+      <div style="white-space:pre-wrap;color:var(--soft)">${esc(b.body)}</div>
+      ${b.image_url ? `<div style="height:10px"></div><img src="${esc(b.image_url)}" style="max-width:260px;border-radius:10px">` : ''}
+      <div class="hint">${dt(b.created_at)}</div>`)));
+  };
+  $('#bc-send').onclick = async () => {
+    const title = $('#bc-title').value.trim(), body = $('#bc-body').value.trim(), file = $('#bc-file').files[0];
+    if (!body && !file) return toast('Напишите текст или прикрепите фото');
+    const n = DRIVERS.filter(d => !d.is_blocked).length;
+    if (!confirm(`Отправить сообщение всем водителям парка${n ? ` (${n})` : ''}? Отменить отправку будет нельзя.`)) return;
+    busy($('#bc-send'), true, 'Отправляю…');
+    try {
+      const image_url = file ? await uploadImage(file, `broadcast_${Date.now()}.png`) : '';
+      await db(sb.from('broadcasts').insert({ title, body, image_url }));
+      $('#bc-title').value = ''; $('#bc-body').value = ''; $('#bc-file').value = '';
+      toast('Отправлено водителям'); await load();
+    } catch (e) { toast(errMsg(e)); }
+    busy($('#bc-send'), false);
+  };
+  await load();
+}
+
+async function pageAnnouncements() {
+  const p = await loadPark();
+  const v = $('#view');
+  v.innerHTML = head('Объявления') + `
+    <div class="form">
+      <div class="card"><h3>Баннер на главной у водителей</h3>
+        <p class="hint" style="margin:-8px 0 14px">Широкая картинка на главном экране приложения: объявление, акция, набор водителей. Лучше 16:9.</p>
+        <div class="grid2">
+          ${stampBox('bn', p.banner_url, 'Картинка баннера')}
+          <div>${fIn('banner_link', 'Ссылка с баннера (необязательно)', p.banner_link, { ph: 'https://wa.me/79000000000', hint: 'Куда попадёт водитель по нажатию. Пусто — просто картинка.' })}
+            ${p.banner_url ? '<div style="height:12px"></div><button class="btn danger sm" id="bn-del">Снять баннер</button>' : ''}</div>
+        </div>
+      </div>
+      <div class="actions"><button class="btn" id="save">Сохранить</button></div>
+    </div>`;
+  previewOnPick(v, 'bn');
+  $('#save').onclick = async () => {
+    $('#save').disabled = true;
+    try {
+      const upd = { banner_link: $('[data-f="banner_link"]').value.trim() };
+      const f = $('#bn').files[0];
+      if (f) upd.banner_url = await uploadImage(f, 'banner.png');
+      await db(sb.from('park_settings').update(upd).eq('park_id', MY.park_id));
+      toast('Сохранено'); pageAnnouncements();
+    } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
+  };
+  if ($('#bn-del')) $('#bn-del').onclick = async () => {
+    if (!confirm('Снять баннер?')) return;
+    try {
+      await sb.storage.from('park').remove([`${MY.park_id}/banner.png`]);
+      await db(sb.from('park_settings').update({ banner_url: '' }).eq('park_id', MY.park_id));
+      toast('Баннер снят'); pageAnnouncements();
+    } catch (e) { toast(errMsg(e)); }
+  };
+}
+
+// ═══ ДИРЕКТОР: ТАКСОПАРКИ ══════════════════════════════════════════
+async function pageParks() {
+  const [st, parks, keys] = await Promise.all([db(sb.rpc('director_stats')), db(sb.rpc('director_parks')),
+    db(sb.from('parks').select('id,fgis_token')).catch(() => [])]);
+  FG = Object.fromEntries((keys || []).map(x => [x.id, !!String(x.fgis_token || '').trim()]));
+  const d = st || {};
+  const v = $('#view');
+  v.innerHTML = head('Таксопарки', `<button class="btn" id="add-park">+ Завести таксопарк</button>`) + `
+    <div class="kpis" style="margin-bottom:14px">
+      <div class="card kpi"><div class="l">🏢 Таксопарков</div><div class="v">${d.parks ?? 0}</div><div class="delta muted">активных: ${d.parks_active ?? 0}</div></div>
+      <div class="card kpi"><div class="l">👤 Водителей</div><div class="v">${d.drivers ?? 0}</div><div class="delta muted">машин: ${d.vehicles ?? 0}</div></div>
+      <div class="card kpi"><div class="l">📄 ЭПЛ за месяц</div><div class="v">${d.epl_month ?? 0}</div><div class="delta muted">сегодня: ${d.epl_today ?? 0}</div></div>
+      <div class="card kpi"><div class="l">📈 Выручка за месяц</div><div class="v">${rub(d.revenue_month)}</div><div class="delta muted">на линии сейчас: ${d.active_now ?? 0}</div></div>
+    </div>
+    <div class="parks" id="parks"></div>`;
+  const box = $('#parks');
+  if (!parks?.length) box.innerHTML = '<p class="muted">Таксопарков пока нет. Нажмите «Завести таксопарк».</p>';
+  (parks || []).forEach(p => {
+    const card = el('div', 'card park', `
+      <div class="park-logo">${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="">` : '🏢'}</div>
+      <div class="park-main">
+        <h4>${esc(p.name)} <span class="pill ${p.is_active ? 'ok' : 'no'}">${p.is_active ? 'активен' : 'отключён'}</span></h4>
+        <div class="muted" style="font-size:13px">${esc(p.org_short_name || 'реквизиты не заполнены')}</div>
+        <div class="muted" style="font-size:13px">${(() => { const mail = p.owner_email || p.contact_email || '';
+          const name = p.owner_name && p.owner_name !== mail ? p.owner_name : '';
+          return esc(name ? `${name} · ${mail}` : `${mail} · владелец ещё не указал имя`); })()}</div>
+        <div class="park-nums">
+          <div><b>${p.drivers}</b>водителей</div><div><b>${p.vehicles}</b>машин</div>
+          <div><b>${p.epl_month}</b>листов за месяц</div><div><b>${rub(p.revenue_month)}</b>выручка за месяц</div>
+        </div>
+        <div class="hint">последний лист: ${p.last_epl ? dt(p.last_epl) : 'листов ещё не было'}</div>
+      </div>
+      <div class="park-acts">
+        <button class="btn" data-a="open">Открыть кабинет</button>
+        <button class="btn ghost" data-a="toggle">${p.is_active ? 'Отключить' : 'Включить'}</button>
+        <button class="btn ghost" data-a="fgis">${FG[p.id] ? 'ФГИС: подключён ✓' : 'Подключить ФГИС'}</button>
+      </div>`);
+    $('[data-a="open"]', card).onclick = async e => {
+      busy(e.currentTarget, true, 'Открываю…');
+      const { error } = await sb.rpc('director_view_park', { p_park: p.id });
+      if (error) { busy(e.currentTarget, false); return toast(errMsg(error)); }
+      location.hash = '#/'; location.reload();
+    };
+    $('[data-a="toggle"]', card).onclick = async () => {
+      if (p.is_active && !confirm(`Отключить «${p.name}»? Водители не смогут выпускать путевые листы.`)) return;
+      const { error } = await sb.rpc('director_set_park_active', { p_park: p.id, p_active: !p.is_active });
+      if (error) return toast(errMsg(error));
+      toast(p.is_active ? 'Таксопарк отключён' : 'Таксопарк включён'); pageParks();
+    };
+    $('[data-a="fgis"]', card).onclick = async () => {
+      const t = await askText(`Ключ ФГИС — «${p.name}»`, {
+        label: 'Токен api-cloud.ru (32 символа)', ph: FG[p.id] ? 'ключ задан — вставьте новый, чтобы заменить' : 'вставьте токен',
+        ok: 'Сохранить ключ',
+        hint: FG[p.id] ? 'Сейчас ключ <b>подключён</b>. Оставьте поле пустым и сохраните, чтобы отключить пробив и проверки.'
+                       : 'Включит пробив по госномеру (ФГИС «Такси») и проверки ОСАГО, ВУ, техосмотра для этого парка.' });
+      if (t === null) return;
+      const { error } = await sb.rpc('director_set_fgis_token', { p_park: p.id, p_token: t.trim() });
+      toast(error ? errMsg(error) : t.trim() ? 'Ключ сохранён — пробив включён' : 'Ключ убран — пробив выключен');
+      if (!error) pageParks();
+    };
+    box.appendChild(card);
+  });
+  $('#add-park').onclick = () => {
+    const m = modal('Новый таксопарк', `
+      <p class="muted" style="margin:0 0 16px">Система создаст владельцу вход и временный пароль — перешлите его парку.</p>
+      <label>Название таксопарка</label><input id="pk-name" placeholder="Таксопарк Восток"><div style="height:12px"></div>
+      <label>Почта владельца</label><input id="pk-email" placeholder="mail@example.com" autocomplete="off">
+      <div id="pk-err" class="err hide"></div><div style="height:18px"></div>
+      <div class="actions"><button class="btn ghost" id="pk-no">Отмена</button><button class="btn" id="pk-ok">Завести</button></div>`);
+    const err = t => { $('#pk-err', m).textContent = t; $('#pk-err', m).classList.remove('hide'); };
+    $('#pk-no', m).onclick = closeModal;
+    $('#pk-ok', m).onclick = async () => {
+      const name = $('#pk-name', m).value.trim(), email = $('#pk-email', m).value.trim().toLowerCase();
+      if (name.length < 2) return err('Укажите название');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('Некорректная почта');
+      const ok = $('#pk-ok', m);
+      ok.disabled = true; ok.textContent = 'Завожу парк…';
+      try {
+        const data = await callApi({ action: 'create_park', name, email });
+        closeModal(); showTempPassword(name, data.email, data.password); pageParks();
+      } catch (e) { ok.disabled = false; ok.textContent = 'Завести'; err(errMsg(e)); }
+    };
+  };
+}
+
+/// Временный пароль показывается ОДИН раз — потом его не восстановить.
+function showTempPassword(name, email, password) {
+  const m = modal(`«${name}» заведён`, `
+    <p class="muted" style="margin:0">Перешлите владельцу эти данные для входа.</p>
+    <p style="margin:16px 0 0"><b>Вход:</b> ${esc(email)}</p>
+    <div class="secret">${esc(password)}</div>
+    <p class="hint">Пароль показывается один раз. При первом входе система попросит заменить его на постоянный.</p>
+    <div style="height:14px"></div>
+    <div class="actions"><button class="btn ghost" id="tp-copy">Скопировать</button><button class="btn" id="tp-ok">Готово</button></div>`);
+  m.parentElement.onclick = null;
+  $('#tp-copy', m).onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(`МирПарк — вход в кабинет\nhttps://${location.host}\nЛогин: ${email}\nВременный пароль: ${password}`);
+      toast('Скопировано — можно вставить в сообщение');
+    } catch { toast('Скопируйте вручную'); }
+  };
+  $('#tp-ok', m).onclick = closeModal;
+}
+
+// автовход, если сессия жива; форму входа показываем, только если войти не вышло
+// (иначе при обновлении страницы и в приложении она мелькает на секунду)
+(async () => {
+  try { const { data } = await sb.auth.getSession(); if (data.session) await start(); } catch { /* покажем вход */ }
+  if (!ME) $('#login').classList.remove('hide');
+})();
+</script>
+</body>
+</html>
