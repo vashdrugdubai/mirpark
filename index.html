@@ -313,6 +313,10 @@ function toast(msg) {
 function errMsg(e) {
   const m = String(e?.message || e).replace(/^Error:\s*/, '');
   if (/duplicate|unique/i.test(m)) return 'Такая запись уже есть';
+  // ограничение самой Supabase (Authentication → минимальная длина пароля)
+  const pl = m.match(/Password should be at least (\d+)/i);
+  if (pl) return `Сервер входа требует пароль от ${pl[1]} символов — директору: Supabase → Authentication → минимальная длина пароля`;
+  if (/weak password|pwned/i.test(m)) return 'Пароль слишком простой — сервер входа его не принимает';
   return m;
 }
 /// Запрос к базе: ошибка превращается в исключение (supabase сам не бросает).
