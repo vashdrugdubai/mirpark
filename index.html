@@ -2430,8 +2430,8 @@ async function pageSettings() {
       <div class="note">Реквизиты, медик и техник теперь в разделах <a href="#/orgs" style="color:var(--gold-ink);font-weight:600">Организации</a>
         и <a href="#/employees" style="color:var(--gold-ink);font-weight:600">Сотрудники</a>. Баннер для водителей — в <a href="#/announcements" style="color:var(--gold-ink);font-weight:600">Объявлениях</a>.</div>
       <div class="card"><h3>Цена путевого листа</h3><div class="grid2">
-        <div><label>Цена одного ЭПЛ, ₽</label><input id="price" type="number" min="0" step="0.01" value="${((p.price_per_epl_kopecks ?? 100) / 100)}">
-          <div class="hint">Списывается с баланса водителя при выпуске листа.</div></div>
+        <div><label>Цена одного ЭПЛ, ₽</label><input id="price" type="number" min="0" step="0.01" value="${((p.price_per_epl_kopecks ?? 100) / 100)}"${isOwner() ? '' : ' disabled'}>
+          <div class="hint">${isOwner() ? 'Списывается с баланса водителя при выпуске листа.' : 'Цену меняет только владелец парка.'}</div></div>
       </div></div>
       <div class="card"><h3>Логотип</h3><div class="grid2">
         ${stampBox('logo', p.logo_url, 'Видят ваши водители в шапке приложения')}
@@ -2472,7 +2472,8 @@ async function pageSettings() {
   $('#save').onclick = async () => {
     const clean = contacts.filter(c => digits(c.phone).length >= 10);
     const upd = {
-      price_per_epl_kopecks: Math.max(0, Math.round(parseFloat($('#price').value || '1') * 100)),
+      // цену меняет только владелец (так же проверяет сервер, v15)
+      ...(isOwner() ? { price_per_epl_kopecks: Math.max(0, Math.round(parseFloat($('#price').value || '1') * 100)) } : {}),
       contacts: clean,
       support_phone: clean[0]?.phone || '',
       support_whatsapp: digits(clean[0]?.whatsapp || clean[0]?.phone || ''),
@@ -2493,7 +2494,7 @@ async function pageStaff() {
   const rows = await db(sb.rpc('admin_staff')) || [];
   const v = $('#view');
   v.innerHTML = head('Диспетчеры', `<button class="btn" id="add">+ Назначить диспетчера</button>`) + `
-    <p class="muted" style="margin:-8px 0 14px;max-width:760px">Диспетчер работает в кабинете наравне с владельцем: заводит водителей, пополняет баланс, меняет настройки.
+    <p class="muted" style="margin:-8px 0 14px;max-width:760px">Диспетчер работает в кабинете наравне с владельцем: заводит водителей, пополняет баланс, меняет контакты и логотип. Цену путевого листа меняет только владелец.
       Назначать и удалять диспетчеров может только владелец.</p><div id="list"></div>`;
   pagedTable($('#list'), ['Сотрудник', 'Роль', 'Телефон', ''], rows, s => {
     const owner = s.role === 'admin';
