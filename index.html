@@ -413,6 +413,24 @@ async function resetPassword(person) {
   } catch (e) { toast(errMsg(e)); }
 }
 
+/// Фото/видео ДТП — в закрытое хранилище incidents. Возвращает «incidents:<путь>» (не ссылку).
+async function uploadIncident(file) {
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  const path = `${MY.park_id}/park/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  await db(sb.storage.from('incidents').upload(path, file, { contentType: file.type || 'image/jpeg' }));
+  return 'incidents:' + path;
+}
+/// Ссылки для показа: «incidents:…» → временная ссылка на 1 час; старые https://… — как есть.
+async function incidentUrls(list) {
+  const priv = list.filter(u => String(u).startsWith('incidents:')).map(u => u.slice('incidents:'.length));
+  const signed = {};
+  if (priv.length) {
+    const { data } = await sb.storage.from('incidents').createSignedUrls(priv, 3600);
+    (data || []).forEach(d => { if (d.signedUrl) signed[d.path] = d.signedUrl; });
+  }
+  return list.map(u => String(u).startsWith('incidents:') ? (signed[u.slice('incidents:'.length)] || '') : u);
+}
+
 /// Загрузка картинки в папку парка. Возвращает публичную ссылку.
 async function uploadImage(file, name) {
   const path = `${MY.park_id}/${name}`;
@@ -2291,9 +2309,18 @@ function accidentModal(a) {
     <div style="height:16px"></div>
     <div class="actions">${a ? '<button class="btn danger" id="a-del">Удалить</button><div class="sp"></div>' : ''}
       <button class="btn ghost" id="a-no">Отмена</button><button class="btn" id="a-ok">Сохранить</button></div>`);
-  const drawMedia = () => $('#a-media', m).innerHTML = media.length ? media.map(u => /\.(mp4|mov|webm)(\?|$)/i.test(u)
-    ? `<a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener">🎥 видео</a>`
-    : `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" style="width:86px;height:86px;object-fit:cover;border-radius:10px"></a>`).join('') : '<span class="muted">нет</span>';
+  const drawMedia = async () => {
+    if (!media.length) { $('#a-media', m).innerHTML = '<span class="muted">нет</span>'; return; }
+    $('#a-media', m).innerHTML = '<span class="muted">загрузка фото…</span>';
+    const urls = await incidentUrls(media).catch(() => media.map(() => ''));
+    $('#a-media', m).innerHTML = media.map((raw, i) => {
+      const u = urls[i];
+      if (!u) return '<span class="muted">фото недоступно</span>';
+      return /\.(mp4|mov|webm)(\?|$)/i.test(String(raw))
+        ? `<a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener">🎥 видео</a>`
+        : `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" style="width:86px;height:86px;object-fit:cover;border-radius:10px"></a>`;
+    }).join('');
+  };
   drawMedia();
   $('#a-no', m).onclick = closeModal;
   $('#a-ok', m).onclick = async () => {
@@ -2303,8 +2330,7 @@ function accidentModal(a) {
     $('#a-ok', m).disabled = true;
     try {
       for (const file of $('#a-file', m).files) {
-        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-        media.push(await uploadImage(file, `accidents/park/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`));
+        media.push(await uploadIncident(file));
       }
       f.media = media;
       if (a) await db(sb.from('accidents').update(f).eq('id', a.id));
