@@ -1373,7 +1373,7 @@ async function pageEmpForm(id) {
         ${fTxt('description', 'Описание', e.description, { rows: 2 })}
       </div></div>
       <div class="card"><h3>Электронная подпись</h3><div class="grid2">
-        ${fIn('sign_cert_thumbprint', 'Отпечаток сертификата', fmtThumb(e.sign_cert_thumbprint), { id: 'cert', cls: 'full', ph: 'E7:3F:92:B9:C2:E1:33:C6:0C:15:DA:23:63:5C:5F:88:E3:77:12:4F',
+        ${fIn('sign_cert_thumbprint', 'Отпечаток сертификата', fmtThumb(e.sign_cert_thumbprint), { id: 'cert', cls: 'full', ph: 'например: 1A:2B:3C:… (40 символов)',
           hint: '40 символов (0–9, A–F), можно с двоеточиями или пробелами. Спросите у сотрудника или в удостоверяющем центре.' })}
         ${fIn('sign_cert_valid_to', 'Сертификат действует до', e.sign_cert_valid_to, { type: 'date' })}
         <div class="note full">Сохраняем, чтобы подключить настоящую подпись осмотров через оператора ЭПЛ.
