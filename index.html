@@ -536,7 +536,11 @@ async function start() {
   const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (!prof || !['director', 'admin', 'dispatcher'].includes(prof.role)) {
     await sb.auth.signOut();
-    $('#lg-err').textContent = 'У этого аккаунта нет доступа в кабинет';
+    // водитель ввёл свой логин на сайте — ему нужно приложение
+    $('#lg-err').innerHTML = prof?.role === 'driver'
+      ? 'Это вход водителя — логин и пароль верные. Водители работают в приложении МирПарк: '
+        + '<a href="https://github.com/vashdrugdubai/mirpark/releases/latest" style="color:var(--gold-ink);font-weight:600">скачать для Android</a>.'
+      : 'У этого аккаунта нет доступа в кабинет';
     $('#lg-err').classList.remove('hide');
     return;
   }
