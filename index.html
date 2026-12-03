@@ -88,6 +88,7 @@
   .topbar{display:none;align-items:center;gap:10px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
   .topbar img{width:28px;height:28px;border-radius:8px}
   .crumbs{font-size:13px;color:var(--muted);margin-bottom:6px}
+  .backd{margin-bottom:10px}
   .crumbs a:hover{color:var(--ink)}
   #view{max-width:1240px;margin:0 auto;padding:22px 28px 70px}
   .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
@@ -101,6 +102,7 @@
     body.menu-open aside{transform:none}
     body.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:55}
     .topbar{display:flex}
+    .backd{display:none}
     #view{padding:16px 16px 60px}
     .head{flex-direction:column;align-items:stretch}
     .head .sp{display:none}
@@ -254,6 +256,7 @@
       </div>
       <div class="topbar">
         <button class="btn ghost sm" id="burger">☰</button>
+        <button class="btn ghost sm hide" id="back" type="button" onclick="goBack()">‹ Назад</button>
         <img src="logo.png" alt=""><b>МирПарк</b>
         <div style="flex:1"></div><button class="bell" type="button" title="Уведомления">🔔<span class="cnt hide"></span></button>
       </div>
@@ -479,14 +482,26 @@ function collect(root) {
 const stampBox = (id, url, label) => `
   <div><label>${label}</label>
     <div class="stamp" id="${id}-box">${url ? `<img src="${esc(url)}" alt="">` : '<span class="muted">не загружено</span>'}</div>
-    <input type="file" accept="image/*" id="${id}"></div>`;
+    <div class="row" style="gap:8px;align-items:center">
+      <input type="file" accept="image/*" id="${id}" style="flex:1;min-width:0">
+      <button type="button" class="btn ghost sm ${url ? '' : 'hide'}" id="${id}-rm">Удалить</button>
+    </div></div>`;
 function previewOnPick(root, id) {
-  const inp = $('#' + id, root);
+  const inp = $('#' + id, root), rm = $('#' + id + '-rm', root), box = $('#' + id + '-box', root);
   inp.onchange = () => {
     const f = inp.files[0]; if (!f) return;
-    $('#' + id + '-box', root).innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+    box.innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+    inp.dataset.removed = ''; if (rm) rm.classList.remove('hide');
+  };
+  // «Удалить»: убирает и только что выбранный файл, и уже сохранённую картинку
+  // (сохранённая исчезнет после «Сохранить»).
+  if (rm) rm.onclick = () => {
+    inp.value = ''; inp.dataset.removed = '1';
+    box.innerHTML = '<span class="muted">не загружено</span>';
+    rm.classList.add('hide');
   };
 }
+const imgRemoved = id => $('#' + id) && $('#' + id).dataset.removed === '1';
 
 // ═══ СОСТОЯНИЕ ═════════════════════════════════════════════════════
 let ME = null;   // профиль
@@ -783,6 +798,7 @@ async function route() {
   if (isDirOutside() && !h.startsWith('#/parks')) { location.hash = '#/parks'; return; }
   if (!isDirOutside() && h.startsWith('#/parks')) { location.hash = '#/'; return; }
   markMenu(h);
+  $('#back').classList.toggle('hide', h === navRoot());
   const v = $('#view');
   v.innerHTML = '<p class="muted">Загрузка…</p>';
   for (const [re, fn] of ROUTES) {
@@ -797,7 +813,17 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 
+/// «Назад» — на предыдущую страницу кабинета; если её нет (зашли сразу сюда) — на главную.
+let NAV_DEPTH = 0;
+window.addEventListener('hashchange', () => { NAV_DEPTH++; });
+const navRoot = () => isDirOutside() ? '#/parks' : '#/';
+function goBack() {
+  if (NAV_DEPTH > 0) { NAV_DEPTH -= 2; history.back(); }
+  else location.hash = navRoot();
+}
+window.goBack = goBack; // скрипт — модуль, а кнопка зовёт по имени из разметки
 const head = (title, right = '', crumbs = '') => `
+  ${(location.hash || '#/') !== navRoot() ? '<button class="btn ghost sm backd" type="button" onclick="goBack()">‹ Назад</button>' : ''}
   ${crumbs ? `<div class="crumbs">${crumbs}</div>` : ''}
   <div class="head"><h1>${title}</h1><div class="sp"></div>${right ? `<div class="hr row wrap">${right}</div>` : ''}</div>`;
 const crumb = (...parts) => parts.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : esc(t)).join(' / ');
@@ -1355,6 +1381,7 @@ async function pageOrgForm(id) {
       else oid = (await db(sb.from('organizations').insert({ ...f, park_id: MY.park_id }).select('id').single())).id;
       const file = $('#st').files[0];
       if (file) await db(sb.from('organizations').update({ stamp_url: await uploadImage(file, `org_${oid}.png`) }).eq('id', oid));
+      else if (imgRemoved('st')) await db(sb.from('organizations').update({ stamp_url: '' }).eq('id', oid));
       toast('Сохранено'); location.hash = '#/orgs';
     } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
   };
@@ -1426,8 +1453,7 @@ async function pageEmpForm(id) {
         ${stampBox('est', e.stamp_url, 'Готовый файл печати или штампа (PNG или JPG)')}
         <div><div class="note">Загрузите картинку печати — она встанет в путевой лист в рамку отметки
           <span id="est-kind"></span>. Лучший размер — широкий штамп примерно 800×300 точек (в 2,7 раза шире, чем выше):
-          он займёт рамку целиком. Круглая или квадратная печать встанет справа от ФИО. Водитель увидит её в листе после следующего обновления приложения.</div>
-          ${e.stamp_url ? '<label class="check" style="margin-top:10px"><input type="checkbox" id="est-del"> Убрать печать</label>' : ''}</div>
+          он займёт рамку целиком. Круглая или квадратная печать встанет справа от ФИО. Водитель увидит её в листе после следующего обновления приложения.</div></div>
       </div></div>
       <div class="actions">
         ${id ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
@@ -1460,7 +1486,7 @@ async function pageEmpForm(id) {
       else eid = (await db(sb.from('employees').insert({ ...f, park_id: MY.park_id }).select('id').single())).id;
       const stFile = $('#est').files[0];
       if (stFile) await db(sb.from('employees').update({ stamp_url: await uploadImage(stFile, `emp_${eid}.png`) }).eq('id', eid));
-      else if ($('#est-del') && $('#est-del').checked) await db(sb.from('employees').update({ stamp_url: '' }).eq('id', eid));
+      else if (imgRemoved('est')) await db(sb.from('employees').update({ stamp_url: '' }).eq('id', eid));
       toast('Сохранено'); location.hash = '#/employees';
     } catch (err) { $('#save').disabled = false; toast(errMsg(err)); }
   };
@@ -2488,6 +2514,7 @@ async function pageSettings() {
     try {
       const f = $('#logo').files[0];
       if (f) upd.logo_url = await uploadImage(f, 'logo.png');
+      else if (imgRemoved('logo')) upd.logo_url = '';
       await db(sb.from('park_settings').update(upd).eq('park_id', MY.park_id));
       toast('Настройки сохранены'); pageSettings();
     } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
@@ -2601,6 +2628,7 @@ async function pageAnnouncements() {
       const upd = { banner_link: $('[data-f="banner_link"]').value.trim() };
       const f = $('#bn').files[0];
       if (f) upd.banner_url = await uploadImage(f, 'banner.png');
+      else if (imgRemoved('bn')) upd.banner_url = '';
       await db(sb.from('park_settings').update(upd).eq('park_id', MY.park_id));
       toast('Сохранено'); pageAnnouncements();
     } catch (e) { $('#save').disabled = false; toast(errMsg(e)); }
