@@ -1422,6 +1422,12 @@ async function pageEmpForm(id) {
           Пока подпись не подключена, в путевой лист отметка «подписано ЭП» не ставится.
           Сам ключ подписи (файлы .pfx, .key, флешку) никому не передавайте и сюда не загружайте.</div>
       </div></div>
+      <div class="card"><h3>Печать сотрудника</h3><div class="grid2">
+        ${stampBox('est', e.stamp_url, 'Готовый файл печати или штампа (лучше PNG на прозрачном фоне)')}
+        <div><div class="note">Загрузите картинку печати — она встанет в путевой лист рядом с отметкой
+          <span id="est-kind"></span>. Водитель увидит её в листе после следующего обновления приложения.</div>
+          ${e.stamp_url ? '<label class="check" style="margin-top:10px"><input type="checkbox" id="est-del"> Убрать печать</label>' : ''}</div>
+      </div></div>
       <div class="actions">
         ${id ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
         <a class="btn ghost" href="#/employees">Отмена</a>
@@ -1432,8 +1438,10 @@ async function pageEmpForm(id) {
     const med = $('#kind').value === 'medic';
     $('#w-medorg').classList.toggle('hide', !med);
     $('#lic-in').closest('div').querySelector('label').textContent = med ? 'Лицензия медорганизации' : 'Диплом / удостоверение контролёра';
+    $('#est-kind').textContent = med ? 'о медосмотре' : 'о техконтроле';
   };
   $('#kind').onchange = kind; kind();
+  previewOnPick(v, 'est');
   $('#save').onclick = async () => {
     const f = collect($('#frm'));
     f.valid_from = f.valid_from || null; f.valid_to = f.valid_to || null;
@@ -1449,6 +1457,9 @@ async function pageEmpForm(id) {
       let eid = id;
       if (id) await db(sb.from('employees').update(f).eq('id', id));
       else eid = (await db(sb.from('employees').insert({ ...f, park_id: MY.park_id }).select('id').single())).id;
+      const stFile = $('#est').files[0];
+      if (stFile) await db(sb.from('employees').update({ stamp_url: await uploadImage(stFile, `emp_${eid}.png`) }).eq('id', eid));
+      else if ($('#est-del') && $('#est-del').checked) await db(sb.from('employees').update({ stamp_url: '' }).eq('id', eid));
       toast('Сохранено'); location.hash = '#/employees';
     } catch (err) { $('#save').disabled = false; toast(errMsg(err)); }
   };
