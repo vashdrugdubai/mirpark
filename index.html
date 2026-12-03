@@ -1039,8 +1039,6 @@ async function pageDriver(id) {
       const r = (t, num, issued, until) => `<tr><td><b>${t}</b></td><td>${esc(num || '—')}</td><td>${esc(issued || '—')}</td><td>${esc(until || '—')}${until ? soonPill(until) : ''}</td></tr>`;
       box.innerHTML = `<div class="tbl"><table><thead><tr><th>Документ</th><th>Номер</th><th>Выдан</th><th>Действует до</th></tr></thead><tbody>
         ${r('Водительское удостоверение', p.license_series_number, p.license_issue_date, p.license_expiry)}
-        ${r(p.id_doc_type || 'Паспорт', [p.passport_series, p.passport_number].filter(Boolean).join(' '), [p.passport_issue_date, p.passport_issued_by].filter(Boolean).join(', '), '')}
-        ${r('Полис ОМС', p.oms_policy, [p.oms_issue_date, p.oms_insurer].filter(Boolean).join(', '), '')}
         ${r('СНИЛС', p.snils, '', '')}
         ${r('ИНН', p.driver_inn, '', '')}
         ${car ? r('ОСАГО (' + esc(car.plate) + ')', '', '', car.osago_expiry) : ''}
@@ -1099,7 +1097,6 @@ async function pageDriverForm(id) {
       <div class="card"><h3>Основная информация</h3><div class="grid2">
         ${fIn('full_name', 'ФИО *', p.full_name, { cls: 'full', ph: 'Иванов Иван Иванович' })}
         ${fIn('birth_date', 'Дата рождения', p.birth_date, { ph: 'дд.мм.гггг' })}
-        ${fSel('gender', 'Пол', [['', '—'], ['m', 'Мужской'], ['f', 'Женский']], p.gender)}
         ${fIn('tabel_number', 'Табельный номер', p.tabel_number)}
         ${fIn('driver_ext_id', 'Идентификатор водителя', p.driver_ext_id, { hint: 'ID в агрегаторе, если нужен в листе' })}
         ${fChk('med_required', 'Медосмотр перед выпуском ЭПЛ', p.med_required !== false)}
@@ -1124,23 +1121,6 @@ async function pageDriverForm(id) {
         ${fIn('license_expiry', 'Срок действия ВУ', p.license_expiry, { ph: 'дд.мм.гггг' })}
         <div class="full row wrap"><button type="button" class="btn ghost sm" id="chk-vu" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ВУ в ГИБДД (~0,8 ₽)</button>
           <span class="hint" style="margin:0">${MY.has_fgis ? 'Нужны номер и дата выдачи ВУ. Покажет, действует ли удостоверение и есть ли лишения.' : 'Нужен ключ api-cloud — задаёт директор.'}</span></div>
-      </div></div>
-
-      <div class="card"><h3>Документ, удостоверяющий личность</h3><div class="grid2">
-        ${fIn('citizenship', 'Гражданство', p.citizenship, { ph: 'Россия' })}
-        ${fSel('id_doc_type', 'Документ', [['', '—'], ['Паспорт РФ', 'Паспорт РФ'], ['Паспорт иностранного гражданина', 'Паспорт иностранного гражданина'], ['Вид на жительство', 'Вид на жительство']], p.id_doc_type)}
-        ${fIn('passport_series', 'Серия', p.passport_series)}
-        ${fIn('passport_number', 'Номер', p.passport_number)}
-        ${fIn('passport_issued_by', 'Кем выдан', p.passport_issued_by, { cls: 'full' })}
-        ${fIn('passport_issue_date', 'Дата выдачи', p.passport_issue_date, { ph: 'дд.мм.гггг' })}
-        ${fIn('passport_dept_code', 'Код подразделения', p.passport_dept_code, { ph: '000-000' })}
-        ${fIn('reg_address', 'Адрес регистрации', p.reg_address, { cls: 'full' })}
-      </div></div>
-
-      <div class="card"><h3>Полис ОМС</h3><div class="grid3">
-        ${fIn('oms_policy', 'Полис ОМС', p.oms_policy)}
-        ${fIn('oms_issue_date', 'Дата выдачи полиса', p.oms_issue_date, { ph: 'дд.мм.гггг' })}
-        ${fIn('oms_insurer', 'Страховая медицинская организация', p.oms_insurer)}
       </div></div>
 
       <div class="card"><h3>Организация и автомобиль</h3><div class="grid2">
