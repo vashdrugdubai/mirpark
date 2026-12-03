@@ -49,6 +49,10 @@
   /* Вход */
   #login{min-height:100vh;display:grid;place-items:center;padding:20px}
   #login .card{width:100%;max-width:400px;padding:28px}
+  #login .login-col{width:100%;max-width:400px;display:flex;flex-direction:column;gap:18px}
+  .promo{position:relative;display:block;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.08)}
+  .promo img.pic{display:block;width:100%;height:auto}
+  .promo img.badge{position:absolute;left:5%;bottom:6%;width:24%;height:auto}
   .logo-big{width:76px;height:76px;border-radius:20px;display:block;margin:0 auto 14px}
 
   /* Оболочка: меню слева */
@@ -203,6 +207,7 @@
 
 <!-- ВХОД -->
 <div id="login" class="hide">
+ <div class="login-col">
   <div class="card">
     <img class="logo-big" src="logo.png" alt="">
     <h2 style="text-align:center;margin:0 0 4px">МирПарк</h2>
@@ -219,6 +224,13 @@
       Забыли пароль? <a href="#" id="lg-reset" style="color:var(--gold-ink);font-weight:600">Прислать письмо на почту</a>
     </p>
   </div>
+  <a class="promo" id="promo" href="https://apps.apple.com/ru/app/id6842145668" target="_blank" rel="noopener"
+     aria-label="МирПарк в App Store">
+    <img class="pic" src="img/promo.webp" width="1200" height="600" loading="lazy"
+         alt="МирПарк — электронный путевой лист для таксопарка в телефоне">
+    <img class="badge" src="img/appstore-ru.svg" alt="Загрузите в App Store">
+  </a>
+ </div>
 </div>
 
 <!-- КАБИНЕТ -->
@@ -528,6 +540,7 @@ $('#lg-reset').onclick = async e => {
 };
 // Кабинет открыт внутри приложения МирПарк (WebView): канал MirParkApp.
 const inApp = () => !!window.MirParkApp;
+if (inApp()) document.getElementById('promo')?.remove();   // внутри приложения реклама приложения не нужна
 $('#logout').onclick = async () => {
   if (inApp()) { window.MirParkApp.postMessage('logout'); return; }   // выход делает приложение
   await sb.auth.signOut(); location.hash = ''; location.reload();
