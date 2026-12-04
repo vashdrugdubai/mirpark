@@ -201,6 +201,9 @@
   .modal h3{font-size:19px;margin:0 0 6px}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;box-shadow:var(--shadow);max-width:90vw}
   .err{color:var(--red);font-size:13px;margin-top:10px}
+  input.miss,select.miss{border-color:var(--red)!important;background:#fff5f4;box-shadow:0 0 0 2px #f6c9c6}
+  .missbox{border:1px solid #f6c9c6;background:#fff1f0;color:var(--red);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:14px}
+  .missbox ul{margin:6px 0 0;padding-left:18px}
   .secret{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:800;letter-spacing:1px;background:var(--gold-soft);border:1px dashed var(--gold);border-radius:12px;padding:14px;text-align:center;color:var(--gold-ink);margin:14px 0}
   .note{background:#fafaf8;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--soft)}
 </style>
@@ -1124,6 +1127,44 @@ function driverActions(p) {
   };
 }
 
+/// Обязательные данные для путевого листа. Без них лист выйдет неполным, а это штраф.
+/// Возвращает список [поле, текст ошибки].
+const CAR_NEED = [['permit_number', 'номер разрешения на такси'], ['osgop', 'номер полиса ОСГОП'],
+  ['osgop_expiry', 'ОСГОП до', 1], ['osago_expiry', 'ОСАГО до', 1], ['diagnostic_expiry', 'диагн. карта до', 1]];
+function dateProblem(v, label, { future, past } = {}) {
+  if (!String(v || '').trim()) return `${label} — не заполнено`;
+  // дд.мм.гггг (можно 1.1.2030) или 2030-01-01 — так даты приходят из ГИБДД, ОСАГО и приложения
+  const t = String(v).trim(), m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t) || /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  const [dd, mm, yy] = !m ? [] : m[1].length === 4 ? [+m[3], +m[2], +m[1]] : [+m[1], +m[2], +m[3]];
+  const d = m ? new Date(yy, mm - 1, dd) : null;
+  if (!d || d.getDate() !== dd || d.getMonth() !== mm - 1) return `${label} — дата в виде дд.мм.гггг`;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (future && d < today) return `${label} — срок истёк`;
+  if (past && d > today) return `${label} — дата ещё не наступила`;
+  return '';
+}
+/// Что не так с машиной из гаража: пустые поля и истёкшие сроки.
+function carProblems(c) {
+  return CAR_NEED.map(([k, label, isDate]) => isDate ? dateProblem(c[k], label, { future: 1 }) : (String(c[k] || '').trim() ? '' : `${label} — не заполнено`)).filter(Boolean);
+}
+/// Подсветить поля и показать список. Красное снимается, как только поле поправят.
+function showMissing(box, list) {
+  $$('.miss').forEach(n => n.classList.remove('miss'));
+  if (!list.length) { box.classList.add('hide'); return false; }
+  list.forEach(([n]) => {
+    if (!n) return;
+    n.classList.add('miss');
+    const off = () => n.classList.remove('miss');
+    n.addEventListener('input', off, { once: true }); n.addEventListener('change', off, { once: true });
+  });
+  box.innerHTML = `<b>Сохранить нельзя — заполните:</b><ul>${list.map(([, t]) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  box.classList.remove('hide');
+  const first = list.find(([n]) => n)?.[0];
+  if (first) { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => first.focus(), 300); }
+  toast(list[0][1]);
+  return true;
+}
+
 // ── Форма водителя (создание и правка) ─────────────────────────────
 async function pageDriverForm(id) {
   await Promise.all([loadOrgs(), loadCars()]);
@@ -1141,7 +1182,7 @@ async function pageDriverForm(id) {
     <div class="form" id="frm">
       <div class="card"><h3>Основная информация</h3><div class="grid2">
         ${fIn('full_name', 'ФИО *', p.full_name, { cls: 'full', ph: 'Иванов Иван Иванович' })}
-        ${fIn('birth_date', 'Дата рождения', p.birth_date, { ph: 'дд.мм.гггг' })}
+        ${fIn('birth_date', 'Дата рождения *', p.birth_date, { ph: 'дд.мм.гггг' })}
         ${fIn('tabel_number', 'Табельный номер', p.tabel_number)}
         ${fIn('driver_ext_id', 'Идентификатор водителя', p.driver_ext_id, { hint: 'ID в агрегаторе, если нужен в листе' })}
         ${fChk('med_required', 'Медосмотр перед выпуском ЭПЛ', p.med_required !== false)}
@@ -1159,18 +1200,18 @@ async function pageDriverForm(id) {
       </div></div>
 
       <div class="card"><h3>Документы водителя</h3><div class="grid2">
-        ${fIn('driver_inn', 'ИНН', p.driver_inn, { ph: '12 цифр' })}
-        ${fIn('snils', 'СНИЛС', p.snils, { ph: '123-456-789 00' })}
-        ${fIn('license_series_number', 'Номер водительского удостоверения', p.license_series_number)}
-        ${fIn('license_issue_date', 'Дата выдачи ВУ', p.license_issue_date, { ph: 'дд.мм.гггг' })}
-        ${fIn('license_expiry', 'Срок действия ВУ', p.license_expiry, { ph: 'дд.мм.гггг' })}
+        ${fIn('driver_inn', 'ИНН *', p.driver_inn, { ph: '12 цифр' })}
+        ${fIn('snils', 'СНИЛС *', p.snils, { ph: '123-456-789 00' })}
+        ${fIn('license_series_number', 'Номер водительского удостоверения *', p.license_series_number)}
+        ${fIn('license_issue_date', 'Дата выдачи ВУ *', p.license_issue_date, { ph: 'дд.мм.гггг' })}
+        ${fIn('license_expiry', 'Срок действия ВУ *', p.license_expiry, { ph: 'дд.мм.гггг' })}
         <div class="full row wrap"><button type="button" class="btn ghost sm" id="chk-vu" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ВУ в ГИБДД (~0,8 ₽)</button>
           <span class="hint" style="margin:0">${MY.has_fgis ? 'Нужны номер и дата выдачи ВУ. Покажет, действует ли удостоверение и есть ли лишения.' : 'Нужен ключ api-cloud — задаёт директор.'}</span></div>
       </div></div>
 
       <div class="card"><h3>Организация и автомобиль</h3><div class="grid2">
-        <div><label>Организация</label><select data-f="organization_id" id="f-org">${orgOptions(p.organization_id || '')}</select></div>
-        <div><label>Автомобиль</label><select id="f-car">
+        <div><label>Организация *</label><select data-f="organization_id" id="f-org">${orgOptions(p.organization_id || '')}</select></div>
+        <div><label>Автомобиль *</label><select id="f-car">
           <option value="">— без машины —</option>
           ${CARS.map(c => `<option value="${c.id}" ${myCar?.id === c.id ? 'selected' : ''}>${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}${c.user_id && c.user_id !== id ? ' — у ' + esc(c.driver_name || 'другого') : ''}</option>`).join('')}
           <option value="__new">➕ Добавить автомобиль…</option>
@@ -1183,17 +1224,18 @@ async function pageDriverForm(id) {
             <div><label>Гос. номер *</label><input id="nc-plate" placeholder="А123ВС 77" autocomplete="off"></div>
             <div><label>Марка и модель *</label><input id="nc-model" placeholder="KIA RIO (легковой седан)" autocomplete="off"></div>
             <div><label>Гаражный номер</label><input id="nc-garage" autocomplete="off"></div>
-            <div><label>Номер разрешения на такси</label><input id="nc-permit" autocomplete="off"></div>
-            <div class="full"><label>ОСГОП (номер полиса)</label><input id="nc-osgop" autocomplete="off"></div>
-            <div><label>ОСГОП до</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
-            <div><label>ОСАГО до</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
-            <div><label>Диагн. карта до</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>Номер разрешения на такси *</label><input id="nc-permit" autocomplete="off"></div>
+            <div class="full"><label>ОСГОП (номер полиса) *</label><input id="nc-osgop" autocomplete="off"></div>
+            <div><label>ОСГОП до *</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>ОСАГО до *</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>Диагн. карта до *</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
           </div>
           <div class="row wrap" style="margin-top:12px"><button type="button" class="btn" id="nc-create">Создать авто</button>
             <span class="hint" style="margin:0">Машина сразу появится в гараже и выберется здесь. Дальше заполняйте водителя и организацию.</span></div></div>
         ${fTxt('note', 'Примечание', p.note)}
       </div></div>
 
+      <div class="missbox hide" id="f-miss"></div>
       <div class="actions">
         <a class="btn ghost" href="${id ? '#/drivers/' + id : '#/drivers'}">Отмена</a>
         <button class="btn" id="save">${id ? 'Сохранить' : 'Создать водителя'}</button>
@@ -1207,12 +1249,24 @@ async function pageDriverForm(id) {
     $('#f-car-edit').classList.toggle('hide', !real); $('#f-car-edit-hint').classList.toggle('hide', !real);
     if (real) $('#f-car-edit').href = '#/vehicles/' + cv;
   };
+  /// Поля новой машины: всё, что идёт в путевой лист.
+  const newCarProblems = () => {
+    const n = x => $('#nc-' + x), out = [];
+    if (!n('plate').value.trim()) out.push([n('plate'), 'Госномер новой машины']);
+    if (!n('model').value.trim()) out.push([n('model'), 'Марка и модель новой машины']);
+    if (!n('permit').value.trim()) out.push([n('permit'), 'Номер разрешения на такси']);
+    if (!n('osgop').value.trim()) out.push([n('osgop'), 'Номер полиса ОСГОП']);
+    [['osgop-to', 'ОСГОП до'], ['osago', 'ОСАГО до'], ['dk', 'Диагн. карта до']].forEach(([k, l]) => {
+      const e = dateProblem(n(k).value, l, { future: 1 }); if (e) out.push([n(k), e]);
+    });
+    return out;
+  };
   // «Создать авто»: завести машину сразу, не уходя со страницы водителя
   $('#nc-create').onclick = async () => {
     const val = x => $('#nc-' + x).value.trim();
     const nc = { plate: val('plate'), brand_model: val('model'), garage_number: val('garage'), permit_number: val('permit'),
                  osgop: val('osgop'), osgop_expiry: val('osgop-to'), osago_expiry: val('osago'), diagnostic_expiry: val('dk') };
-    if (!nc.plate || !nc.brand_model) return toast('Укажите госномер и марку');
+    if (showMissing($('#f-miss'), newCarProblems())) return;
     if (CARS.some(c => plateKey(c.plate) === plateKey(nc.plate))) return toast('Машина с таким госномером уже есть — выберите её из списка');
     const b = $('#nc-create'); b.disabled = true;
     try {
@@ -1275,12 +1329,26 @@ async function pageDriverForm(id) {
                  garage_number: $('#nc-garage').value.trim(), permit_number: $('#nc-permit').value.trim(),
                  osgop: $('#nc-osgop').value.trim(), osgop_expiry: $('#nc-osgop-to').value.trim(),
                  osago_expiry: $('#nc-osago').value.trim(), diagnostic_expiry: $('#nc-dk').value.trim() };
-    if (!f.full_name) return toast('Укажите ФИО');
-    if (digits(phone).length < 10) return toast('Укажите телефон');
-    const orgErr = newOrg.check();
-    if (orgErr) return toast(orgErr);
+    // Всё обязательное — сразу списком, с красной подсветкой.
+    const F = k => $(`[data-f="${k}"]`, v), miss = [];
+    if (!f.full_name) miss.push([F('full_name'), 'ФИО']);
+    { const e = dateProblem(f.birth_date, 'Дата рождения', { past: 1 }); if (e) miss.push([F('birth_date'), e]); }
+    if (digits(phone).length < 10) miss.push([F('phone'), 'Телефон']);
+    if (digits(f.driver_inn).length !== 12) miss.push([F('driver_inn'), f.driver_inn ? 'ИНН водителя — 12 цифр' : 'ИНН водителя']);
+    if (digits(f.snils).length !== 11) miss.push([F('snils'), f.snils ? 'СНИЛС — 11 цифр' : 'СНИЛС']);
+    if (!f.license_series_number) miss.push([F('license_series_number'), 'Номер водительского удостоверения']);
+    { const e = dateProblem(f.license_issue_date, 'Дата выдачи ВУ', { past: 1 }); if (e) miss.push([F('license_issue_date'), e]); }
+    { const e = dateProblem(f.license_expiry, 'Срок действия ВУ', { future: 1 }); if (e) miss.push([F('license_expiry'), e]); }
+    if (!$('#f-org').value) miss.push([$('#f-org'), 'Организация']);
+    else { const orgErr = newOrg.check(); if (orgErr) miss.push([null, orgErr]); }
+    if (!carId) miss.push([$('#f-car'), 'Автомобиль']);
+    else if (isNewCar) miss.push(...newCarProblems());
+    else if (car) {
+      const cp = carProblems(car);
+      if (cp.length) miss.push([$('#f-car'), `У машины ${car.plate}: ${cp.join(', ')}. Нажмите «✏️ Изменить данные машины»`]);
+    }
+    if (showMissing($('#f-miss'), miss)) return;
     if (isNewCar) {
-      if (!nc.plate || !nc.brand_model) return toast('Для новой машины укажите госномер и марку');
       if (CARS.some(c => plateKey(c.plate) === plateKey(nc.plate))) return toast('Машина с таким госномером уже есть — выберите её из списка');
       if (nc.permit_number) f.permit_number = nc.permit_number;
       if (nc.osgop) f.osgop = nc.osgop;
