@@ -1199,6 +1199,8 @@ async function pageDriverForm(id) {
         <button class="btn" id="save">${id ? 'Сохранить' : 'Создать водителя'}</button>
       </div>
     </div>`;
+  searchSel($('#f-org'), orgKey, 'ИНН или название организации');
+  searchSel($('#f-car'), carKey, 'Госномер, марка или водитель');
   $('#f-car').onchange = () => {
     const cv = $('#f-car').value, real = cv && cv !== '__new';
     $('#new-car').classList.toggle('hide', cv !== '__new');
@@ -1216,10 +1218,8 @@ async function pageDriverForm(id) {
     try {
       const row = await db(sb.from('vehicles').insert({ ...nc, park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single());
       CARS.push({ id: row.id, ...nc, user_id: null });
-      const opt = document.createElement('option');
-      opt.value = row.id; opt.textContent = [nc.plate, nc.brand_model].join(' · ');
-      $('#f-car').insertBefore(opt, $('#f-car option[value="__new"]'));
-      $('#f-car').value = row.id; $('#f-car').onchange();
+      $('#f-car').addOption(row.id, [nc.plate, nc.brand_model].join(' · '));
+      $('#f-car').onchange();
       $$('#new-car input').forEach(i => { i.value = ''; });
       toast('Машина создана. Теперь сохраните водителя');
     } catch (e) { toast(/duplicate|unique/i.test(String(e?.message)) ? 'Машина с таким госномером уже есть' : errMsg(e)); }
@@ -1649,6 +1649,8 @@ async function pageCarForm(id) {
   };
   drawFgis();
   const drvSel = $('[data-f="user_id"]', v);
+  searchSel(drvSel, id => { const d = DRIVERS.find(x => x.id === id); return d ? [d.full_name, d.phone, d.plate].join(' ') : ''; }, 'ФИО, телефон или госномер водителя');
+  searchSel($('#nd-org'), orgKey, 'ИНН или название организации');
   drvSel.onchange = () => $('#new-drv').classList.toggle('hide', drvSel.value !== '__new');
   const ndOrg = wireNewOrg('ndo', $('#nd-org'));
   {
@@ -2269,10 +2271,52 @@ const newOrgBlock = pfx => `
       <div class="full"><label>Адрес *</label><input id="${pfx}-address" autocomplete="off"></div>
     </div></div>`;
 /// Подключает список и блок новой организации; возвращает { check(), create() }.
+/// Ключ поиска: без пробелов и дефисов, латиница-двойник → кириллица (A123BC = А123ВС).
+const LAT2CYR = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
+const skey = v => String(v ?? '').toLowerCase().replace(/[\s\-«»"']/g, '').replace(/[abcehkmoptxy]/g, ch => LAT2CYR[ch]);
+const orgKey = id => { const o = ORGS.find(x => x.id === id); return o ? [o.name, o.short_name, o.inn, o.ogrn].join(' ') : ''; };
+const carKey = id => { const c = CARS.find(x => x.id === id); return c ? [c.plate, c.brand_model, c.garage_number, c.driver_name].join(' ') : ''; };
+
+/// Лупа над длинным списком (организаций и машин бывают сотни): набираете ИНН,
+/// название, госномер — в списке остаются совпадения; одно совпадение выбирается само.
+/// Пустое значение и пункты «➕ Добавить…» остаются всегда.
+function searchSel(sel, keyOf, ph) {
+  if (!sel || sel.dataset.search) return;
+  sel.dataset.search = '1';
+  let all = [...sel.options].map(o => ({ v: o.value, t: o.text, k: skey(o.text + ' ' + (keyOf(o.value) || '')) }));
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px';
+  wrap.innerHTML = `<input type="search" placeholder="🔍 ${esc(ph)}" autocomplete="off" style="flex:1"><span class="muted" style="font-size:12px;white-space:nowrap"></span>`;
+  sel.parentNode.insertBefore(wrap, sel);
+  const inp = wrap.querySelector('input'), cnt = wrap.querySelector('span');
+  const special = v => !v || v.startsWith('__');
+  const draw = () => {
+    const q = skey(inp.value), cur = sel.value;
+    const hit = all.filter(a => !q || special(a.v) || a.v === cur || a.k.includes(q));
+    sel.innerHTML = hit.map(a => `<option value="${esc(a.v)}">${esc(a.t)}</option>`).join('');
+    sel.value = cur;
+    const real = hit.filter(a => !special(a.v) && (a.v !== cur || a.k.includes(q)));
+    cnt.textContent = q ? (real.length ? `найдено: ${real.length}` : 'не найдено') : '';
+    if (q && real.length === 1 && sel.value !== real[0].v) { sel.value = real[0].v; sel.dispatchEvent(new Event('change')); }
+  };
+  inp.oninput = draw;
+  sel.searchText = () => inp.value.trim();
+  /// новый пункт (машину создали прямо здесь) — чтобы лупа его тоже находила
+  sel.addOption = (v, t) => {
+    all.splice(all.findIndex(a => a.v.startsWith('__')) >>> 0, 0, { v, t, k: skey(t + ' ' + (keyOf(v) || '')) });
+    inp.value = ''; draw(); sel.value = v;
+  };
+}
+
 function wireNewOrg(pfx, sel, root = document) {
   const box = $(`#${pfx}-box`, root), q = k => $(`#${pfx}-${k}`, root);
   let extra = {}, createdId = null;
-  const toggle = () => box.classList.toggle('hide', sel.value !== NEW_ORG);
+  const toggle = () => {
+    box.classList.toggle('hide', sel.value !== NEW_ORG);
+    // искали по ИНН и не нашли — подставим его в новую организацию
+    const typed = digits(sel.searchText?.() || '');
+    if (sel.value === NEW_ORG && !q('inn').value && (typed.length === 10 || typed.length === 12)) q('inn').value = typed;
+  };
   sel.addEventListener('change', toggle); toggle();
   q('innbtn').onclick = async () => {
     const b = q('innbtn'); b.disabled = true; b.textContent = 'Ищу…';
