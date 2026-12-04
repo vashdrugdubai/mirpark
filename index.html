@@ -1147,6 +1147,38 @@ function dateProblem(v, label, { future, past } = {}) {
 function carProblems(c) {
   return CAR_NEED.map(([k, label, isDate]) => isDate ? dateProblem(c[k], label, { future: 1 }) : (String(c[k] || '').trim() ? '' : `${label} — не заполнено`)).filter(Boolean);
 }
+/// Данные водителя для листа. Возвращает [поле, текст].
+function driverProblems(d) {
+  const out = [], P = (k, t) => out.push([k, t]), has = k => String(d[k] ?? '').trim();
+  if (!has('full_name')) P('full_name', 'ФИО');
+  { const e = dateProblem(d.birth_date, 'Дата рождения', { past: 1 }); if (e) P('birth_date', e); }
+  if (digits(d.phone).length < 10) P('phone', 'Телефон');
+  if (digits(d.driver_inn).length !== 12) P('driver_inn', has('driver_inn') ? 'ИНН водителя — 12 цифр' : 'ИНН водителя');
+  if (digits(d.snils).length !== 11) P('snils', has('snils') ? 'СНИЛС — 11 цифр' : 'СНИЛС');
+  if (!has('license_series_number')) P('license_series_number', 'Номер водительского удостоверения');
+  { const e = dateProblem(d.license_issue_date, 'Дата выдачи ВУ', { past: 1 }); if (e) P('license_issue_date', e); }
+  { const e = dateProblem(d.license_expiry, 'Срок действия ВУ', { future: 1 }); if (e) P('license_expiry', e); }
+  return out;
+}
+/// Реквизиты организации для листа + медик и техник для отметок. Возвращает [поле, текст].
+function orgProblems(o) {
+  const out = [], P = (k, t) => out.push([k, t]), inn = digits(o.inn), ogrn = digits(o.ogrn);
+  if (inn.length !== 10 && inn.length !== 12) P('inn', inn ? 'ИНН организации — 10 или 12 цифр' : 'ИНН организации');
+  if (!String(o.name || '').trim()) P('name', 'Название организации');
+  if (ogrn.length !== 13 && ogrn.length !== 15) P('ogrn', ogrn ? 'ОГРН — 13 цифр, ОГРНИП — 15' : 'ОГРН / ОГРНИП');
+  if (!String(o.address || '').trim()) P('address', 'Адрес организации');
+  if (!String(o.phone || '').trim()) P('phone', 'Телефон организации');
+  if (o.med_required !== false && !o.medic_id) P('medic_id', 'Медицинский сотрудник');
+  if (!o.tech_id) P('tech_id', 'Технический сотрудник');
+  return out;
+}
+/// Выбранная организация из списка: пусто, новая (блок «➕») или существующая с дырами.
+function orgSelProblems(sel, newOrg) {
+  if (!sel.value) return [[sel, 'Организация']];
+  if (sel.value === NEW_ORG) return newOrg.problems();
+  const o = ORGS.find(x => x.id === sel.value), op = o ? orgProblems(o).map(([, t]) => t) : [];
+  return op.length ? [[sel, `У организации ${orgName(o)} не заполнено: ${op.join(', ')}. Допишите в разделе «Организации»`]] : [];
+}
 /// Подсветить поля и показать список. Красное снимается, как только поле поправят.
 function showMissing(box, list) {
   $$('.miss').forEach(n => n.classList.remove('miss'));
@@ -1167,7 +1199,7 @@ function showMissing(box, list) {
 
 // ── Форма водителя (создание и правка) ─────────────────────────────
 async function pageDriverForm(id) {
-  await Promise.all([loadOrgs(), loadCars()]);
+  await Promise.all([loadOrgs(), loadCars(), loadEmps().catch(() => {})]);
   let p = { med_required: true, inspection_mode: '', organization_id: ORGS.find(o => o.is_primary)?.id || '' };
   if (id) {
     p = await db(sb.from('profiles').select('*').eq('id', id).maybeSingle());
@@ -1339,8 +1371,7 @@ async function pageDriverForm(id) {
     if (!f.license_series_number) miss.push([F('license_series_number'), 'Номер водительского удостоверения']);
     { const e = dateProblem(f.license_issue_date, 'Дата выдачи ВУ', { past: 1 }); if (e) miss.push([F('license_issue_date'), e]); }
     { const e = dateProblem(f.license_expiry, 'Срок действия ВУ', { future: 1 }); if (e) miss.push([F('license_expiry'), e]); }
-    if (!$('#f-org').value) miss.push([$('#f-org'), 'Организация']);
-    else { const orgErr = newOrg.check(); if (orgErr) miss.push([null, orgErr]); }
+    miss.push(...orgSelProblems($('#f-org'), newOrg));
     if (!carId) miss.push([$('#f-car'), 'Автомобиль']);
     else if (isNewCar) miss.push(...newCarProblems());
     else if (car) {
@@ -1426,7 +1457,7 @@ async function pageOrgForm(id) {
           <div class="hint">Заполнит название, ОГРН, КПП, ОКПО и адрес из ЕГРЮЛ/ЕГРИП.</div></div>
         ${fIn('name', 'Название организации *', o.name, { cls: 'full', ph: 'ИП Иванов Иван Иванович' })}
         ${fIn('short_name', 'Краткое название', o.short_name, { hint: 'Как показывать в списках. Пусто — полное название' })}
-        ${fIn('ogrn', 'ОГРН / ОГРНИП', o.ogrn)}
+        ${fIn('ogrn', 'ОГРН / ОГРНИП *', o.ogrn)}
         ${fIn('kpp', 'КПП', o.kpp, { hint: 'Только для ООО и АО' })}
         ${fIn('okpo', 'ОКПО', o.okpo)}
         ${fIn('address', 'Адрес *', o.address, { cls: 'full' })}
@@ -1437,8 +1468,8 @@ async function pageOrgForm(id) {
         ${fChk('is_primary', 'Основная организация парка', o.is_primary)}
       </div></div>
       <div class="card"><h3>Медосмотр и техконтроль</h3><div class="grid2">
-        ${fSel('medic_id', 'Медицинский сотрудник', [['', '— не назначен —'], ...medics.map(e => [e.id, e.full_name])], o.medic_id || '')}
-        ${fSel('tech_id', 'Технический сотрудник', [['', '— не назначен —'], ...techs.map(e => [e.id, e.full_name])], o.tech_id || '')}
+        ${fSel('medic_id', 'Медицинский сотрудник *', [['', '— не назначен —'], ...medics.map(e => [e.id, e.full_name])], o.medic_id || '')}
+        ${fSel('tech_id', 'Технический сотрудник *', [['', '— не назначен —'], ...techs.map(e => [e.id, e.full_name])], o.tech_id || '')}
         ${fChk('med_required', 'Обязательный медосмотр перед выпуском ЭПЛ', o.med_required)}
         ${fSel('inspection_mode', 'Способ прохождения осмотра', Object.entries(INSPECT), o.inspection_mode)}
         <div class="full hint">Нет нужного медика или техника? <a href="#/employees/new" style="color:var(--gold-ink)">Добавьте сотрудника</a>, потом вернитесь сюда.</div>
@@ -1448,6 +1479,7 @@ async function pageOrgForm(id) {
         <div class="note">Печать ставится в путевой лист. Отметку «подписано электронной подписью» МирПарк не рисует —
           для этого нужен оператор ЭДО и настоящая квалифицированная подпись.</div>
       </div></div>
+      <div class="missbox hide" id="o-miss"></div>
       <div class="actions">
         ${id && !o.is_primary ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
         <a class="btn ghost" href="#/orgs">Отмена</a>
@@ -1471,10 +1503,10 @@ async function pageOrgForm(id) {
   $('#save').onclick = async () => {
     const f = collect($('#frm'));
     f.medic_id = f.medic_id || null; f.tech_id = f.tech_id || null;
-    if (!f.inn) return toast('Укажите ИНН');
-    if (!f.name) return toast('Укажите название');
-    if (!f.address) return toast('Укажите адрес');
-    if (!f.phone) return toast('Укажите телефон');
+    // Всё, что идёт в путевой лист, — обязательно. Неактивную можно сохранить с ИНН и названием.
+    const F = k => $(`[data-f="${k}"]`, v);
+    const all = orgProblems(f), keep = f.is_active ? all : all.filter(([k]) => k === 'inn' || k === 'name');
+    if (showMissing($('#o-miss'), keep.map(([k, t]) => [F(k), t]))) return;
     if (id && o.is_primary && !f.is_primary) return toast('Сначала сделайте основной другую организацию');
     $('#save').disabled = true;
     try {
@@ -1628,7 +1660,7 @@ async function pageVehicles() {
 }
 
 async function pageCarForm(id) {
-  await Promise.all([loadCars(), loadDrivers(), loadOrgs().catch(() => {})]);
+  await Promise.all([loadCars(), loadDrivers(), loadOrgs().catch(() => {}), loadEmps().catch(() => {})]);
   const c0 = id ? CARS.find(x => x.id === id) : { status: 'active' };
   if (!c0) throw new Error('Машина не найдена');
   // даты «с» и данные ФГИС берём из самой таблицы (в общем списке их нет)
@@ -1685,14 +1717,19 @@ async function pageCarForm(id) {
       <div class="card"><h3>Закрепление</h3><div class="grid2">
         ${fSel('user_id', 'Водитель', [['', '— свободна —'], ['__new', '➕ Новый водитель…'], ...DRIVERS.map(d => [d.id, (d.full_name || phoneFmt(d.phone)) + (d.plate && plateKey(d.plate) !== plateKey(c.plate) ? ` (сейчас ${d.plate})` : '')])], c.user_id || '')}
         ${fTxt('note', 'Примечание', c.note, { cls: '', rows: 2 })}
-        <div class="full hide" id="new-drv"><div class="note" style="margin-bottom:10px">Водитель появится в списке и сразу получит эту машину.
-          Права, СНИЛС и остальное допишите потом в его карточке.</div>
+        <div class="full hide" id="new-drv"><div class="note" style="margin-bottom:10px">Водитель появится в списке и сразу получит эту машину.</div>
           <div class="grid2">
             <div><label>ФИО *</label><input id="nd-name" placeholder="Иванов Иван Иванович" autocomplete="off"></div>
             <div><label>Телефон * (это логин)</label><input id="nd-phone" placeholder="+7 900 123-45-67" autocomplete="off"></div>
             <div><label>Пароль *</label><div class="row"><input id="nd-pass" placeholder="6 последних цифр телефона" autocomplete="new-password"></div>
               <div class="hint">Пароль — последние 6 цифр телефона, ставится сам. Можно изменить.</div></div>
-            <div><label>Организация</label><select id="nd-org">${orgOptions(ORGS.find(o => o.is_primary)?.id || ORGS[0]?.id || '', !ORGS.length)}</select></div>
+            <div><label>Дата рождения *</label><input id="nd-birth" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>ИНН *</label><input id="nd-inn" placeholder="12 цифр" autocomplete="off"></div>
+            <div><label>СНИЛС *</label><input id="nd-snils" placeholder="123-456-789 00" autocomplete="off"></div>
+            <div><label>Номер ВУ *</label><input id="nd-lic" autocomplete="off"></div>
+            <div><label>Дата выдачи ВУ *</label><input id="nd-lic-from" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>Срок действия ВУ *</label><input id="nd-lic-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>Организация *</label><select id="nd-org">${orgOptions(ORGS.find(o => o.is_primary)?.id || ORGS[0]?.id || '', !ORGS.length)}</select></div>
             ${newOrgBlock('ndo')}
           </div></div>
       </div></div>
@@ -1808,35 +1845,41 @@ async function pageCarForm(id) {
     const f = collect($('#frm'));
     f.user_id = f.user_id || null;
     if (fgNew) { f.fgis_data = FG; f.fgis_checked_at = FG_AT; }
-    // Всё, что идёт в путевой лист, — обязательно. Машину «Не активен» можно сохранить
+    // Всё, что идёт в путевой лист, — обязательно. Машину «Не активен» без водителя можно сохранить
     // и с пустыми документами: на ней листы не выпускают.
     const F = k => $(`[data-f="${k}"]`, v), miss = [];
     if (!f.brand_model) miss.push([F('brand_model'), 'Марка и модель']);
     if (!f.plate) miss.push([F('plate'), 'Госномер']);
-    if (f.status !== 'off') {
+    if (f.status !== 'off' || f.user_id) {
       CAR_NEED.forEach(([k, label, isDate]) => {
         const e = isDate ? dateProblem(f[k], label[0].toUpperCase() + label.slice(1), { future: 1 })
                          : (f[k] ? '' : label[0].toUpperCase() + label.slice(1));
         if (e) miss.push([F(k), e]);
       });
     }
+    const isNewDrv = f.user_id === '__new';
+    const ndv = x => $('#nd-' + x).value.trim();
+    const nd = { name: ndv('name'), phone: ndv('phone'), pass: ndv('pass') };
+    const ndProf = { full_name: nd.name, phone: nd.phone, birth_date: ndv('birth'), driver_inn: ndv('inn'), snils: ndv('snils'),
+      license_series_number: ndv('lic'), license_issue_date: ndv('lic-from'), license_expiry: ndv('lic-to') };
+    if (isNewDrv && !ndUid) {
+      const node = { full_name: 'name', phone: 'phone', birth_date: 'birth', driver_inn: 'inn', snils: 'snils',
+        license_series_number: 'lic', license_issue_date: 'lic-from', license_expiry: 'lic-to' };
+      miss.push(...driverProblems(ndProf).map(([k, t]) => [$('#nd-' + node[k]), t + ' (новый водитель)']));
+      miss.push(...orgSelProblems($('#nd-org'), ndOrg));
+    }
     if (showMissing($('#c-miss'), miss)) return;
     if (!id && CARS.some(x => plateKey(x.plate) === plateKey(f.plate))) return toast('Машина с таким госномером уже есть');
-    const isNewDrv = f.user_id === '__new';
-    const nd = { name: $('#nd-name').value.trim(), phone: $('#nd-phone').value.trim(), pass: $('#nd-pass').value.trim() };
     if (isNewDrv && !ndUid) {
-      if (!nd.name) return toast('Укажите ФИО водителя');
-      if (digits(nd.phone).length < 10) return toast('Укажите телефон водителя');
       if (DRIVERS.some(d => normPhone(d.phone) === normPhone(nd.phone))) return toast('Водитель с таким телефоном уже есть — выберите его из списка');
-      const orgErr = ndOrg.check();
-      if (orgErr) return toast(orgErr);
       if (nd.pass.length < 6) return toast('Пароль водителя минимум 6 символов');
     }
     $('#save').disabled = true;
     try {
       // новый водитель: сначала заводим его, потом машину сразу на него
       if (isNewDrv) {
-        const profile = { full_name: nd.name, organization_id: await ndOrg.id(), license_class: 'B', driver_phone: '+' + normPhone(nd.phone) };
+        const { phone: _ph, ...docs } = ndProf;
+        const profile = { ...docs, organization_id: await ndOrg.id(), license_class: 'B', driver_phone: '+' + normPhone(nd.phone) };
         if (f.osgop) profile.osgop = f.osgop; if (f.permit_number) profile.permit_number = f.permit_number;
         // если машина не сохранится, повторное «Создать» возьмёт уже созданного водителя
         ndUid = ndUid || (await callApi({ action: 'create_driver', phone: nd.phone, password: nd.pass, profile, park_id: MY.park_id })).id;
@@ -2271,14 +2314,14 @@ async function pageAudit() {
 const IMPORT = {
   cars: { title: 'Автомобили', cols: [
     ['plate', 'Госномер', true], ['brand_model', 'Марка и модель', true], ['garage_number', 'Гаражный номер'],
-    ['vehicle_class', 'Класс ТС'], ['permit_number', 'Номер разрешения'], ['sts', 'СТС'], ['vin', 'VIN'],
-    ['year', 'Год выпуска'], ['color', 'Цвет'], ['osgop', 'ОСГОП (номер полиса)'], ['osgop_expiry', 'ОСГОП до'],
-    ['osago_expiry', 'ОСАГО до'], ['diagnostic_expiry', 'Диагн. карта до']] },
+    ['vehicle_class', 'Класс ТС'], ['permit_number', 'Номер разрешения', true], ['sts', 'СТС'], ['vin', 'VIN'],
+    ['year', 'Год выпуска'], ['color', 'Цвет'], ['osgop', 'ОСГОП (номер полиса)', true], ['osgop_expiry', 'ОСГОП до', true],
+    ['osago_expiry', 'ОСАГО до', true], ['diagnostic_expiry', 'Диагн. карта до', true]] },
   drivers: { title: 'Водители', cols: [
     ['full_name', 'ФИО', true], ['phone', 'Телефон', true], ['password', 'Пароль'], ['email', 'Email'],
-    ['birth_date', 'Дата рождения'], ['driver_inn', 'ИНН'], ['snils', 'СНИЛС'], ['license_series_number', 'Номер ВУ'],
-    ['license_issue_date', 'ВУ выдано'], ['license_expiry', 'ВУ до'],
-    ['tabel_number', 'Табельный номер'], ['car_plate', 'Госномер машины'], ['org_inn', 'ИНН организации']] },
+    ['birth_date', 'Дата рождения', true], ['driver_inn', 'ИНН', true], ['snils', 'СНИЛС', true], ['license_series_number', 'Номер ВУ', true],
+    ['license_issue_date', 'ВУ выдано', true], ['license_expiry', 'ВУ до', true],
+    ['tabel_number', 'Табельный номер'], ['car_plate', 'Госномер машины', true], ['org_inn', 'ИНН организации', true]] },
 };
 const IMP_DATES = new Set(['osgop_expiry', 'osago_expiry', 'diagnostic_expiry', 'birth_date', 'license_issue_date', 'license_expiry']);
 let QR_P = null;
@@ -2339,17 +2382,24 @@ const orgOptions = (sel, withNone = true) => [
 ].map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(sel ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
 const newOrgBlock = pfx => `
   <div class="full hide" id="${pfx}-box"><div class="note" style="margin-bottom:10px">Организация появится в разделе «Организации».
-    Медика и техника назначите потом в её карточке.</div>
+    Медик и техник нужны для отметок в путевом листе. Нет нужного — сначала добавьте его в «Сотрудники».</div>
     <div class="grid2">
       <div><label>Форма</label><select id="${pfx}-form">${Object.entries(ORG_FORMS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></div>
       <div><label>ИНН *</label><div class="row"><input id="${pfx}-inn" inputmode="numeric" autocomplete="off">
         <button type="button" class="btn ghost" id="${pfx}-innbtn">🔎 Найти по ИНН</button></div>
         <div class="hint">Заполнит название, ОГРН и адрес из ЕГРЮЛ/ЕГРИП.</div></div>
       <div class="full"><label>Название *</label><input id="${pfx}-name" placeholder="ИП Иванов Иван Иванович" autocomplete="off"></div>
-      <div><label>ОГРН / ОГРНИП</label><input id="${pfx}-ogrn" autocomplete="off"></div>
+      <div><label>ОГРН / ОГРНИП *</label><input id="${pfx}-ogrn" autocomplete="off"></div>
       <div><label>Телефон *</label><input id="${pfx}-phone" placeholder="+7 900 123-45-67" autocomplete="off"></div>
       <div class="full"><label>Адрес *</label><input id="${pfx}-address" autocomplete="off"></div>
+      <div><label>Медицинский сотрудник *</label><select id="${pfx}-medic">${empOpts('medic')}</select></div>
+      <div><label>Технический сотрудник *</label><select id="${pfx}-tech">${empOpts('tech')}</select></div>
     </div></div>`;
+/// Медики или техники для выбора; если такой один — выбран сразу.
+function empOpts(kind) {
+  const l = EMPS.filter(e => e.kind === kind && e.is_active);
+  return '<option value="">— выберите —</option>' + l.map(e => `<option value="${e.id}" ${l.length === 1 ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('');
+}
 /// Подключает список и блок новой организации; возвращает { check(), create() }.
 /// Ключ поиска: без пробелов и дефисов, латиница-двойник → кириллица (A123BC = А123ВС).
 const LAT2CYR = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
@@ -2415,19 +2465,19 @@ function wireNewOrg(pfx, sel, root = document) {
     b.disabled = false; b.textContent = '🔎 Найти по ИНН';
   };
   const data = () => ({ form: q('form').value, inn: digits(q('inn').value), name: q('name').value.trim(),
-    ogrn: q('ogrn').value.trim(), phone: q('phone').value.trim(), address: q('address').value.trim() });
+    ogrn: q('ogrn').value.trim(), phone: q('phone').value.trim(), address: q('address').value.trim(),
+    medic_id: q('medic').value || null, tech_id: q('tech').value || null });
   return {
     isNew: () => sel.value === NEW_ORG && !createdId,
     /// Ошибка заполнения или '' — проверяем до того, как что-то создавать.
-    check() {
-      if (sel.value !== NEW_ORG || createdId) return '';
-      const o = data();
-      if (!o.inn) return 'Укажите ИНН новой организации';
-      if (!o.name) return 'Укажите название новой организации';
-      if (!o.address) return 'Укажите адрес новой организации';
-      if (!o.phone) return 'Укажите телефон новой организации';
-      if (ORGS.some(x => digits(x.inn) === o.inn)) return 'Организация с таким ИНН уже есть — выберите её из списка';
-      return '';
+    check() { return this.problems()[0]?.[1] || ''; },
+    /// Все дыры новой организации: [поле, текст] — для красной подсветки.
+    problems() {
+      if (sel.value !== NEW_ORG || createdId) return [];
+      const o = data(), node = { medic_id: 'medic', tech_id: 'tech' };
+      const out = orgProblems({ ...o, med_required: true }).map(([k, t]) => [q(node[k] || k), t + ' (новая организация)']);
+      if (o.inn && ORGS.some(x => digits(x.inn) === o.inn)) out.push([q('inn'), 'Организация с таким ИНН уже есть — выберите её из списка']);
+      return out;
     },
     /// id выбранной организации; новую заводит один раз (повторное «Сохранить» её не задвоит).
     async id() {
@@ -2522,19 +2572,31 @@ async function pageImport() {
       const miss = cfg().cols.filter(([k, , req]) => req && !r[k]).map(([, t]) => t);
       if (miss.length) { r._err = 'нет: ' + miss.join(', '); return; }
       if (IMP_KIND === 'cars') {
+        const de = [['osgop_expiry', 'ОСГОП до'], ['osago_expiry', 'ОСАГО до'], ['diagnostic_expiry', 'Диагн. карта до']]
+          .map(([k, l]) => dateProblem(r[k], l, { future: 1 })).filter(Boolean);
+        if (de.length) { r._err = de.join('; '); return; }
         const key = plateKey(r.plate);
         if (seen.has(key)) r._err = 'повтор госномера в файле';
         else if (CARS.some(c => plateKey(c.plate) === key)) r._err = 'уже есть в гараже — пропустим';
         seen.add(key);
       } else {
+        // те же требования, что в форме водителя: без них лист выйдет неполным
+        const dp = driverProblems(r).map(([, t]) => t);
+        if (dp.length) { r._err = dp.join('; '); return; }
         const ph = digits(r.phone);
-        if (ph.length < 10) r._err = 'неверный телефон';
-        else if (seen.has(ph)) r._err = 'повтор телефона в файле';
+        const car = CARS.find(c => plateKey(c.plate) === plateKey(r.car_plate));
+        const org = ORGS.find(o => digits(o.inn) === digits(r.org_inn));
+        const cp = car ? carProblems(car) : [], op = org ? orgProblems(org).map(([, t]) => t) : [];
+        if (seen.has(ph)) r._err = 'повтор телефона в файле';
         else if (DRIVERS.some(d => digits(d.phone) === ph)) r._err = 'такой водитель уже есть — пропустим';
-        seen.add(ph);
-        if (r.password && r.password.length < 6) r._err = 'пароль короче 6 символов';
-        if (r.car_plate && !CARS.some(c => plateKey(c.plate) === plateKey(r.car_plate))) r._warn = 'машины нет в гараже — без машины';
-        if (r.org_inn && !ORGS.some(o => digits(o.inn) === digits(r.org_inn))) r._warn = (r._warn ? r._warn + '; ' : '') + 'организация не найдена — основная';
+        else if (r.password && r.password.length < 6) r._err = 'пароль короче 6 символов';
+        else if (!car) r._err = 'машины нет в гараже — сначала загрузите машины';
+        else if (cp.length) r._err = `у машины ${car.plate}: ${cp.join(', ')}`;
+        else if (car.user_id) r._err = `машина уже закреплена за: ${car.driver_name || 'другой водитель'}`;
+        else if (seen.has('car:' + car.id)) r._err = 'эта машина уже у другого водителя в файле';
+        else if (!org) r._err = 'организация с таким ИНН не найдена — сначала заведите её';
+        else if (op.length) r._err = `у организации: ${op.join(', ')}`;
+        seen.add(ph); if (car) seen.add('car:' + car.id);
       }
     });
   }
