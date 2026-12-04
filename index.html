@@ -847,6 +847,11 @@ function pagedTable(box, cols, rows, render, empty = 'Ничего не найд
   };
   draw();
 }
+/// Карандаш у машины: открыть её правку, после «Сохранить» / «Отмена» вернуться туда, откуда пришли.
+let CAR_BACK = null;
+const carPen = (carId, title = 'Изменить машину') => carId
+  ? `<a class="btn ghost sm" href="#/vehicles/${carId}" data-carback="1" title="${title}" style="padding:2px 8px;margin-left:6px">✏️</a>` : '';
+document.addEventListener('click', e => { if (e.target.closest('[data-carback]')) CAR_BACK = location.hash; }, true);
 const trClick = (html, href) => {
   const tr = el('tr', href ? 'click' : null, html);
   if (href) tr.onclick = e => { if (!e.target.closest('button,a')) location.hash = href; };
@@ -953,7 +958,7 @@ function firstSteps() {
 
 // ═══ ВОДИТЕЛИ ══════════════════════════════════════════════════════
 async function pageDrivers(filter = '') {
-  await Promise.all([loadDrivers(), loadOrgs(), loadPark().catch(() => {})]);
+  await Promise.all([loadDrivers(), loadOrgs(), loadCars().catch(() => []), loadPark().catch(() => {})]);
   const lowLimit = (PARK?.price_per_epl_kopecks ?? 100) * 3;   // как «Кончается баланс» на Сводке
   const v = $('#view');
   v.innerHTML = head('Водители', `<a class="btn" href="#/drivers/new">+ Добавить водителя</a>`) + `
@@ -974,7 +979,7 @@ async function pageDrivers(filter = '') {
         <td><b>${esc(d.full_name || 'Без имени')}</b></td>
         <td>${phoneFmt(d.phone)}</td>
         <td>${esc(d.org_name || '—')}</td>
-        <td>${esc(d.plate || '—')}</td>
+        <td style="white-space:nowrap">${esc(d.plate || '—')}${carPen(CARS.find(c => c.user_id === d.id)?.id)}</td>
         <td style="font-weight:700;color:${d.balance_kopecks > 0 ? 'var(--green)' : 'var(--red)'}">${rub(d.balance_kopecks)}</td>
         <td>${d.med_required === false ? '<span class="pill">не нужен</span>' : '<span class="pill ok">обязателен</span>'}</td>
         <td><span class="pill ${d.is_blocked ? 'no' : 'ok'}">${d.is_blocked ? 'заблокирован' : 'активен'}</span></td>
@@ -1027,7 +1032,7 @@ async function pageDriver(id) {
     <div class="info">
       <div class="card"><h3>Основная информация</h3>${kv([
         ['Организация', org ? `<a href="#/orgs/${org.id}" style="color:var(--gold-ink)">${esc(orgName(org))}</a>` : ''],
-        ['Автомобиль', car ? `<a href="#/vehicles/${car.id}" style="color:var(--gold-ink)">${esc([car.brand_model, car.plate].filter(Boolean).join(' · '))}</a>` : ''],
+        ['Автомобиль', car ? `<a href="#/vehicles/${car.id}" data-carback="1" style="color:var(--gold-ink)">${esc([car.brand_model, car.plate].filter(Boolean).join(' · '))}</a>${carPen(car.id)}` : ''],
         ['Табельный номер', esc(p.tabel_number)],
         ['Идентификатор', esc(p.driver_ext_id)],
         ['Дата рождения', esc(p.birth_date)],
@@ -1169,7 +1174,9 @@ async function pageDriverForm(id) {
           <option value="">— без машины —</option>
           ${CARS.map(c => `<option value="${c.id}" ${myCar?.id === c.id ? 'selected' : ''}>${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}${c.user_id && c.user_id !== id ? ' — у ' + esc(c.driver_name || 'другого') : ''}</option>`).join('')}
           <option value="__new">➕ Добавить автомобиль…</option>
-        </select><div class="hint">Выберите из гаража или заведите новую — она закрепится за водителем.</div></div>
+        </select><div class="hint">Выберите из гаража или заведите новую — она закрепится за водителем.</div>
+        <a class="btn ghost sm ${myCar ? '' : 'hide'}" id="f-car-edit" href="#/vehicles/${myCar?.id || ''}" data-carback="1" style="margin-top:8px">✏️ Изменить данные машины</a>
+        <div class="hint ${myCar ? '' : 'hide'}" id="f-car-edit-hint">Разрешение, ОСГОП, ОСАГО, диагн. карта. Несохранённые правки водителя сначала сохраните.</div></div>
         ${newOrgBlock('no')}
         <div class="full hide" id="new-car"><div class="note" style="margin-bottom:10px">Новая машина появится в гараже парка и сразу закрепится за этим водителем.</div>
           <div class="grid2">
@@ -1181,7 +1188,9 @@ async function pageDriverForm(id) {
             <div><label>ОСГОП до</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
             <div><label>ОСАГО до</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
             <div><label>Диагн. карта до</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
-          </div></div>
+          </div>
+          <div class="row wrap" style="margin-top:12px"><button type="button" class="btn" id="nc-create">Создать авто</button>
+            <span class="hint" style="margin:0">Машина сразу появится в гараже и выберется здесь. Дальше заполняйте водителя и организацию.</span></div></div>
         ${fTxt('note', 'Примечание', p.note)}
       </div></div>
 
@@ -1190,7 +1199,32 @@ async function pageDriverForm(id) {
         <button class="btn" id="save">${id ? 'Сохранить' : 'Создать водителя'}</button>
       </div>
     </div>`;
-  $('#f-car').onchange = () => $('#new-car').classList.toggle('hide', $('#f-car').value !== '__new');
+  $('#f-car').onchange = () => {
+    const cv = $('#f-car').value, real = cv && cv !== '__new';
+    $('#new-car').classList.toggle('hide', cv !== '__new');
+    $('#f-car-edit').classList.toggle('hide', !real); $('#f-car-edit-hint').classList.toggle('hide', !real);
+    if (real) $('#f-car-edit').href = '#/vehicles/' + cv;
+  };
+  // «Создать авто»: завести машину сразу, не уходя со страницы водителя
+  $('#nc-create').onclick = async () => {
+    const val = x => $('#nc-' + x).value.trim();
+    const nc = { plate: val('plate'), brand_model: val('model'), garage_number: val('garage'), permit_number: val('permit'),
+                 osgop: val('osgop'), osgop_expiry: val('osgop-to'), osago_expiry: val('osago'), diagnostic_expiry: val('dk') };
+    if (!nc.plate || !nc.brand_model) return toast('Укажите госномер и марку');
+    if (CARS.some(c => plateKey(c.plate) === plateKey(nc.plate))) return toast('Машина с таким госномером уже есть — выберите её из списка');
+    const b = $('#nc-create'); b.disabled = true;
+    try {
+      const row = await db(sb.from('vehicles').insert({ ...nc, park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single());
+      CARS.push({ id: row.id, ...nc, user_id: null });
+      const opt = document.createElement('option');
+      opt.value = row.id; opt.textContent = [nc.plate, nc.brand_model].join(' · ');
+      $('#f-car').insertBefore(opt, $('#f-car option[value="__new"]'));
+      $('#f-car').value = row.id; $('#f-car').onchange();
+      $$('#new-car input').forEach(i => { i.value = ''; });
+      toast('Машина создана. Теперь сохраните водителя');
+    } catch (e) { toast(/duplicate|unique/i.test(String(e?.message)) ? 'Машина с таким госномером уже есть' : errMsg(e)); }
+    b.disabled = false;
+  };
   const newOrg = wireNewOrg('no', $('#f-org'));
   if ($('#f-repass')) $('#f-repass').onclick = () => resetPassword(p);
   // пароль = 6 последних цифр телефона, пока его не поменяли руками
@@ -1532,6 +1566,7 @@ async function pageCarForm(id) {
   // даты «с» и данные ФГИС берём из самой таблицы (в общем списке их нет)
   const extra = id ? await db(sb.from('vehicles').select('*').eq('id', id).maybeSingle()).catch(() => null) : null;
   const c = { ...c0, ...(extra || {}) };
+  const backTo = CAR_BACK; CAR_BACK = null;
   const v = $('#view');
   v.innerHTML = head(id ? `${esc(c.brand_model || '')} ${esc(c.plate || '')}` : 'Добавить автомобиль', '',
     crumb(['Автомобили', '#/vehicles'], [id ? 'Правка' : 'Новый'])) + `
@@ -1595,7 +1630,7 @@ async function pageCarForm(id) {
       </div></div>
       <div class="actions">
         ${id ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
-        <a class="btn ghost" href="#/vehicles">Отмена</a>
+        <a class="btn ghost" href="${backTo || '#/vehicles'}">Отмена</a>
         <button class="btn" id="save">${id ? 'Сохранить' : 'Создать'}</button>
       </div>
     </div>`;
@@ -1740,7 +1775,7 @@ async function pageCarForm(id) {
         setTimeout(() => showNewPass(nd.name, normPhone(nd.phone), nd.pass, 'Водитель создан'), 500);
         return;
       }
-      toast('Сохранено'); location.hash = '#/vehicles';
+      toast('Сохранено'); location.hash = backTo || '#/vehicles';
     } catch (e) {
       $('#save').disabled = false;
       toast(/duplicate|unique/i.test(String(e?.message)) ? 'Машина с таким госномером уже есть' : errMsg(e));
