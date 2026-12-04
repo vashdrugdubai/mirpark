@@ -1868,6 +1868,143 @@ async function pageWaybills() {
   await load();
 }
 
+/// Размер картинки (ширина/высота) — чтобы отличить широкий штамп от круглой печати.
+const imgSize = url => new Promise(ok => {
+  const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok(null); i.src = url;
+});
+
+/// Полный путевой лист для печати с сайта — повторяет PDF из приложения
+/// (lib/services/waybill_pdf.dart): шапка, организация, водитель, ТС, медосмотр и
+/// техконтроль с печатями, выпуск на линию, памятка, перерывы, послесменный блок с QR.
+/// Печати — из карточек медика и техника, чьи ФИО стоят в листе, и только если отметка есть.
+async function waybillPrintHtml(w, s, qrData) {
+  await Promise.all([loadEmps().catch(() => []), loadQrLib()]);
+  const v = x => esc(x ?? '');
+  const dd = x => x ? new Date(x).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  const tt = x => x ? new Date(x).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+  const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const day = x => { const d = new Date(x); return `«${String(d.getDate()).padStart(2, '0')}» ${months[d.getMonth()]} ${d.getFullYear()} г.`; };
+  const st = new Date(w.start_at), en = new Date(w.end_at);
+  const dateStr = st.toDateString() === en.toDateString() ? day(w.start_at) : `${day(w.start_at)} – ${day(w.end_at)}`;
+  const series = s.series || 'МП', number = w.number || s.number || '';
+  const org = s.org_full_name || s.ip_name || '';
+  const orgDetails = [s.org_address, s.ogrnip && 'ОГРН(ИП): ' + s.ogrnip, s.inn && 'ИНН: ' + s.inn, s.org_phone && 'Тел.: ' + s.org_phone]
+    .filter(x => String(x || '').trim()).join('   ');
+  const medAt = s.med_check_at, techAt = s.tech_check_at;
+
+  // печать сотрудника по ФИО из листа
+  const stampOf = async (name, at) => {
+    const e = name && at ? EMPS.find(x => x.full_name === name && x.stamp_url) : null;
+    if (!e) return null;
+    const sz = await imgSize(e.stamp_url);
+    return sz ? { url: e.stamp_url, wide: sz[1] > 0 && sz[0] / sz[1] >= 1.6 } : null;
+  };
+  const [stM, stT] = await Promise.all([stampOf(s.medic_name, medAt), stampOf(s.controller_name, techAt)]);
+
+  const q = window.qrcode(0, 'M'); q.addData(qrData); q.make();
+  const qrSvg = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+
+  // ячейка: f — доля ширины (как flex в PDF), o — оформление
+  const c = (f, text, o = {}) => `<div class="c${o.b ? ' b' : ''}${o.ctr ? ' ctr' : ''}" style="flex:${f};${o.fs ? 'font-size:' + o.fs + 'pt;' : ''}${o.h ? 'height:' + o.h + 'pt;' : ''}">${text}</div>`;
+  const r = (...cells) => `<div class="r">${cells.join('')}</div>`;
+
+  const checkRow = (title, sub, at, role, person, stamp) => {
+    const lines = [person && `${role}: ${v(person)}`, sub && v(sub)].filter(Boolean).join('<br>');
+    const box = stamp?.wide
+      ? `<div class="c ctr" style="flex:4;height:74pt;padding:2pt"><img src="${v(stamp.url)}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`
+      : `<div class="c" style="flex:4;height:74pt;padding:4pt"><div class="mark">
+          <div style="flex:1"><div style="font-size:5.4pt;color:#1e4fa3">Отметка о прохождении</div><div style="font-size:6.2pt;line-height:1.2;margin-top:1pt">${lines}</div></div>
+          ${stamp ? `<img src="${v(stamp.url)}" style="width:62pt;height:62pt;object-fit:contain;margin-left:2pt">` : ''}</div></div>`;
+    return r(c(5, title, { fs: 6.8, h: 74 }), c(2, dd(at), { ctr: 1, h: 74 }), c(2, tt(at), { ctr: 1, h: 74 })) .replace(/<\/div>$/, box + '</div>');
+  };
+  const medSub = [s.med_org_name && 'Мед. организация ' + s.med_org_name, s.med_license && 'Номер лицензии ' + s.med_license].filter(Boolean).join('\n');
+  const dip = s.controller_diploma || '';
+  const techSub = !dip || dip.toLowerCase().startsWith('диплом') ? dip : 'Диплом № ' + dip;
+  const startShift = techAt || w.start_at;
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист ${v(series)} № ${v(number)}</title>
+<style>
+  @page{size:A4;margin:20pt 24pt 18pt}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"DejaVu Sans",Arial,sans-serif;font-size:7.5pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .page{width:547pt;margin:0 auto}
+  .r{display:flex}
+  .c{border:.5pt solid #616161;padding:3pt 4pt;display:flex;align-items:center;line-height:1.15;white-space:pre-line;min-width:0;overflow:hidden}
+  .c.ctr{justify-content:center;text-align:center}
+  .c.b{font-weight:bold}
+  .mark{border:.7pt solid #1e4fa3;border-radius:2pt;padding:3pt;display:flex;align-items:center;width:100%;height:100%}
+  @media screen{body{background:#eee;padding:16px}.page{background:#fff;padding:20pt 24pt;box-shadow:0 1px 6px rgba(0,0,0,.2)}}
+</style></head><body><div class="page">
+
+<div class="r" style="align-items:flex-start">
+  <div style="flex:5">
+    <div><b style="font-size:11pt">ПУТЕВОЙ ЛИСТ&nbsp;&nbsp;</b><span style="font-size:7pt">серия </span><b style="font-size:11pt">${v(series)}&nbsp;&nbsp;№ ${v(number)}</b></div>
+    <div style="font-size:8pt">легкового такси</div>
+    <div style="font-size:9pt;font-weight:bold;margin-top:4pt">${dateStr}</div>
+  </div>
+  <div style="flex:6;display:flex;flex-direction:column;align-items:flex-end">
+    <div style="font-size:7pt;text-align:right;line-height:1.2">ФОРМА ПУТЕВОГО ЛИСТА РАЗРАБОТАНА В СООТВЕТСТВИИ<br>С ПРИКАЗОМ МИНТРАНСА РОССИИ № 390 ОТ 28.09.2022 г.</div>
+    <div style="width:190pt;margin-top:4pt">
+      ${r(c(1, 'Коды', { b: 1, ctr: 1, fs: 7 }))}
+      ${r(c(3, 'ОКПО', { fs: 6.5 }), c(2, v(s.okpo), { ctr: 1 }))}
+    </div>
+  </div>
+</div>
+<div style="height:6pt"></div>
+
+${r(c(1, v(org), { b: 1, ctr: 1, fs: 8 }))}
+<div class="r">
+  ${c(7, 'Организация: ' + v(orgDetails), { fs: 7, h: 45 })}
+  <div style="flex:5;display:flex;flex-direction:column">
+    ${r(c(3, 'Телефон (вод.)', { fs: 6.5, h: 15 }), c(4, v(phoneFmt(s.driver_phone)), { fs: 7, ctr: 1, h: 15 }))}
+    ${r(c(3, 'СНИЛС (вод.)', { fs: 6.5, h: 15 }), c(4, v(s.snils), { fs: 7, ctr: 1, h: 15 }))}
+    ${r(c(3, 'ИНН (вод.)', { fs: 6.5, h: 15 }), c(4, v(s.driver_inn), { fs: 7, ctr: 1, h: 15 }))}
+  </div>
+</div>
+${r(c(3, 'Марка автомобиля', { fs: 7 }), c(5, v(s.vehicle_brand_model), { b: 1, fs: 8 }), c(2, 'Гаражный номер', { fs: 6.5 }), c(2, v(s.garage_number), { ctr: 1 }))}
+${r(c(3, 'Государственный номерной знак', { fs: 7 }), c(5, v(s.vehicle_plate), { b: 1, fs: 8 }), c(2, 'Табельный номер', { fs: 6.5 }), c(2, v(s.tabel_number), { ctr: 1 }))}
+${r(c(3, 'Водитель', { fs: 7 }), c(9, v(s.full_name || w.driver_name), { b: 1, fs: 8 }))}
+${r(c(3, 'Удостоверение №', { fs: 7 }), c(5, v(s.license_series_number), { fs: 8 }), c(1, 'Класс', { fs: 6.5 }), c(1, v(s.license_class), { ctr: 1 }), c(2, 'Перевозка пассажиров\nи багажа легковым такси', { fs: 6, ctr: 1 }))}
+${r(c(2, 'Дата выдачи', { fs: 7 }), c(2, v(s.license_issue_date), { ctr: 1 }), c(1, 'оконч.', { fs: 6.5 }), c(2, v(s.license_expiry), { ctr: 1 }), c(4, 'пригородное, городское, междугороднее\nвид сообщения', { fs: 6, ctr: 1 }))}
+${r(c(2, 'ID ВОДИТЕЛЯ', { fs: 6.5, b: 1 }), c(3, v(s.driver_ext_id), { ctr: 1 }), c(1, 'ОСГОП', { fs: 6.5, b: 1 }), c(3, v(s.osgop), { fs: 7, ctr: 1 }), c(2, 'Разрешение №', { fs: 6.5, b: 1 }), c(2, v(s.permit_number), { ctr: 1 }))}
+
+${checkRow('ПРОШЕЛ ПРЕДСМЕННЫЙ МЕДИЦИНСКИЙ ОСМОТР К ИСПОЛНЕНИЮ ТРУДОВЫХ ОБЯЗАННОСТЕЙ ДОПУЩЕН', medSub, medAt, 'Мед. работник', s.medic_name, stM)}
+${checkRow('КОНТРОЛЬ ТЕХНИЧЕСКОГО СОСТОЯНИЯ ТРАНСПОРТНОГО СРЕДСТВА ПРОЙДЕН', techSub, techAt, 'Контролёр', s.controller_name, stT)}
+<div class="r">
+  <div style="flex:9;display:flex;flex-direction:column">
+    ${r(c(5, 'Начало смены', { fs: 7, h: 20 }), c(2, dd(startShift), { ctr: 1, h: 20 }), c(2, tt(startShift), { ctr: 1, h: 20 }))}
+    ${r(c(5, 'Выезд с парковки', { fs: 7, h: 20 }), c(2, dd(w.start_at), { ctr: 1, h: 20 }), c(2, tt(w.start_at), { ctr: 1, h: 20 }))}
+    ${r(c(5, 'Показание одометра, км', { fs: 7, h: 20 }), c(4, v(w.odometer_start ?? s.odometer_start ?? ''), { b: 1, ctr: 1, h: 20 }))}
+  </div>
+  <div class="c ctr" style="flex:4;height:60pt;flex-direction:column;padding:6pt">
+    <div style="font-size:9pt">ВЫПУСК НА ЛИНИЮ</div><div style="font-size:16pt;font-weight:bold;color:#0d2f7a">РАЗРЕШЕН</div>
+  </div>
+</div>
+<div style="height:4pt"></div>
+<div class="c" style="font-size:6.2pt;line-height:1.2;padding:4pt;display:block">ПАМЯТКА ВОДИТЕЛЮ. Соблюдайте режим труда и отдыха: длительность ежедневного отдыха не менее 11 часов; перерыв для отдыха и питания не более 5 часов, но не позже 4 часов после начала работы. При неисправностях (поломка, неработающий фонарь, повреждённые «шашечки»), отсутствии документов прекратите заказы, вернитесь в автопарк и сообщите механику. Это предотвратит штрафы и обеспечит безопасность!</div>
+<div style="height:4pt"></div>
+${r(c(2, 'ВОДИТЕЛЬ', { b: 1, fs: 7, h: 32 }), c(6, v(s.full_name || w.driver_name), { b: 1, fs: 8, h: 32 }), c(2, 'ПОДПИСЬ', { fs: 7, ctr: 1, h: 32 }), c(2, '', { h: 32 }))}
+${r(c(1, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', { b: 1, ctr: 1, fs: 7 }))}
+${r(c(1, 'ПЕРЕРЫВ НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ПЕРЕРЫВ ОКОНЧЕН', { fs: 6.5, ctr: 1 }), c(1, 'ОБЕД НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ОБЕД ОКОНЧЕН', { fs: 6.5, ctr: 1 }))}
+${r(c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }))}
+<div class="r">
+  <div style="flex:9;display:flex;flex-direction:column">
+    ${r(c(1, 'ПРОШЕЛ ПОСЛЕСМЕННЫЙ МЕДИЦИНСКИЙ ОСМОТР', { fs: 6.8, h: 26 }))}
+    ${r(c(1, 'ПРОШЕЛ ПОСЛЕСМЕННЫЙ ТЕХНИЧЕСКИЙ ОСМОТР', { fs: 6.8, h: 26 }))}
+    ${r(c(5, 'Возвращение на парковку', { fs: 7, h: 20 }), c(2, '', { h: 20 }), c(2, '', { h: 20 }))}
+    ${r(c(5, 'Окончание смены', { fs: 7, h: 20 }), c(2, dd(w.closed_at), { ctr: 1, h: 20 }), c(2, tt(w.closed_at), { ctr: 1, h: 20 }))}
+    ${r(c(5, 'Показание одометра, км', { fs: 7, h: 20 }), c(4, v(w.odometer_end ?? ''), { b: 1, ctr: 1, h: 20 }))}
+  </div>
+  <div class="c ctr" style="flex:4;height:112pt;flex-direction:column;padding:6pt">
+    <div style="width:90pt;height:90pt">${qrSvg}</div>
+    <div style="font-size:6.5pt;margin-top:3pt">${v(series)} № ${v(number)}</div>
+  </div>
+</div>
+<div style="height:6pt"></div>
+<div class="r" style="justify-content:space-between;font-size:7pt"><div style="flex:1">${v(org.toUpperCase())}</div><div>Форма по приказу № 390 от 28.09.2022</div></div>
+</div></body></html>`;
+}
+
 function openWaybill(w) {
   const s = w.snapshot || {};
   const row = (k, val) => `<tr><td class="muted" style="padding:6px 10px;border:0;width:190px">${k}</td><td style="padding:6px 10px;border:0;font-weight:600">${esc(val || '—')}</td></tr>`;
@@ -1909,17 +2046,20 @@ function openWaybill(w) {
     $('#wb-qr', m).innerHTML = `<div style="width:120px;height:120px;flex:none">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
       <div class="muted" style="font-size:12px">${s.qr_link ? 'QR-код: карточка автомобиля в ФГИС «Такси»' : 'QR-код: проверка путевого листа'}</div>`;
   }).catch(() => { $('#wb-qr', m).innerHTML = '<div class="muted" style="font-size:12px">QR-код не загрузился — проверьте интернет и откройте лист ещё раз.</div>'; });
-  $('#wb-print-btn', m).onclick = () => {
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист</title>
-      <style>body{font-family:Arial,sans-serif;padding:28px;color:#111}table{width:100%;border-collapse:collapse}td{padding:6px 10px;font-size:14px}.muted{color:#666}</style>
-      </head><body>${$('#wb-print', m).innerHTML}</body></html>`;
+  $('#wb-print-btn', m).onclick = async () => {
     // В приложении новых окон нет — приложение само строит бланк листа (PDF).
     if (inApp()) { window.MirParkApp.postMessage('waybill:' + w.id); return; }
+    // Окно открываем сразу по нажатию — иначе браузер посчитает его всплывающим.
     const win = window.open('', '_blank');
     if (!win) return toast('Браузер заблокировал окно печати — разрешите всплывающие окна');
-    win.document.write(html);
-    win.document.close();
-    setTimeout(() => win.print(), 300);
+    win.document.write('<p style="font-family:Arial;padding:24px">Готовим путевой лист…</p>');
+    try {
+      const html = await waybillPrintHtml(w, s, qrData);
+      win.document.open(); win.document.write(html); win.document.close();
+      const imgs = [...win.document.images];
+      await Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+      setTimeout(() => win.print(), 200);
+    } catch (e) { win.close(); toast(errMsg(e)); }
   };
 }
 
