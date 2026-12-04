@@ -1893,6 +1893,7 @@ function openWaybill(w) {
         ${row('Медосмотр', s.med_check_at ? `пройден ${dOnly(s.med_check_at)} ${tOnly(s.med_check_at)} · ${s.medic_name || ''} ${s.med_org_name || ''}` : 'нет отметки')}
         ${row('Техконтроль', s.tech_check_at ? `пройден ${dOnly(s.tech_check_at)} ${tOnly(s.tech_check_at)} · ${s.controller_name || ''}` : 'нет отметки')}
       </table>
+      <div id="wb-qr" style="display:flex;gap:14px;align-items:center;margin-top:14px"></div>
     </div>
     <div style="height:18px"></div>
     <div class="actions">
@@ -1901,6 +1902,13 @@ function openWaybill(w) {
       <button class="btn" id="wb-print-btn">Печать / PDF</button>
     </div>`);
   $('#wb-close', m).onclick = closeModal;
+  // QR — как в листе из приложения: карточка машины в ФГИС «Такси», иначе страница проверки листа.
+  const qrData = s.qr_link || `https://mir-park.com/check.html?id=${w.id}`;
+  loadQrLib().then(() => {
+    const q = window.qrcode(0, 'M'); q.addData(qrData); q.make();
+    $('#wb-qr', m).innerHTML = `<div style="width:120px;height:120px;flex:none">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+      <div class="muted" style="font-size:12px">${s.qr_link ? 'QR-код: карточка автомобиля в ФГИС «Такси»' : 'QR-код: проверка путевого листа'}</div>`;
+  }).catch(() => { $('#wb-qr', m).innerHTML = '<div class="muted" style="font-size:12px">QR-код не загрузился — проверьте интернет и откройте лист ещё раз.</div>'; });
   $('#wb-print-btn', m).onclick = () => {
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист</title>
       <style>body{font-family:Arial,sans-serif;padding:28px;color:#111}table{width:100%;border-collapse:collapse}td{padding:6px 10px;font-size:14px}.muted{color:#666}</style>
@@ -2051,6 +2059,18 @@ const IMPORT = {
     ['tabel_number', 'Табельный номер'], ['car_plate', 'Госномер машины'], ['org_inn', 'ИНН организации']] },
 };
 const IMP_DATES = new Set(['osgop_expiry', 'osago_expiry', 'diagnostic_expiry', 'birth_date', 'license_issue_date', 'license_expiry']);
+let QR_P = null;
+/// Библиотека QR-кода — грузим, только когда открыли путевой лист.
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  return QR_P ||= new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    sc.onload = ok;
+    sc.onerror = () => { QR_P = null; no(new Error('qr')); };
+    document.head.appendChild(sc);
+  });
+}
 let XLSX_P = null;
 /// Модуль Excel тяжёлый (~900 КБ) — грузим только на странице импорта.
 function loadXlsx() {
