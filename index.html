@@ -1648,18 +1648,18 @@ async function pageCarForm(id) {
           ${MY.has_fgis ? '' : '<div class="hint">Пробив по госномеру не подключён — ключ задаёт директор («Таксопарки» → «Ключ ФГИС»).</div>'}</div>
         ${fIn('garage_number', 'Гаражный номер', c.garage_number)}
         ${fIn('vehicle_class', 'Класс ТС', c.vehicle_class, { ph: 'B' })}
-        ${fIn('permit_number', 'Номер разрешения', c.permit_number,
+        ${fIn('permit_number', 'Номер разрешения *', c.permit_number,
           { hint: 'Номер записи ТС в реестре легковых такси / номер разрешения перевозчика — так он попадёт в ЭПЛ.' })}
         ${fSel('status', 'Статус', [['active', 'Активен'], ['off', 'Не активен']], c.status === 'off' ? 'off' : 'active')}
       </div></div>
       <div class="card"><h3>Документы</h3><div class="grid2">
-        ${fIn('osgop', 'ОСГОП (номер полиса)', c.osgop, { cls: 'full', ph: 'IGSX22669396734000' })}
+        ${fIn('osgop', 'ОСГОП (номер полиса) *', c.osgop, { cls: 'full', ph: 'IGSX22669396734000' })}
         ${fIn('osgop_from', 'ОСГОП с', c.osgop_from, { ph: DATE_PH })}
-        ${fIn('osgop_expiry', 'ОСГОП до', c.osgop_expiry, { ph: DATE_PH })}
+        ${fIn('osgop_expiry', 'ОСГОП до *', c.osgop_expiry, { ph: DATE_PH })}
         ${fIn('osago_from', 'ОСАГО с', c.osago_from, { ph: DATE_PH })}
-        ${fIn('osago_expiry', 'ОСАГО до', c.osago_expiry, { ph: DATE_PH })}
+        ${fIn('osago_expiry', 'ОСАГО до *', c.osago_expiry, { ph: DATE_PH })}
         ${fIn('diagnostic_from', 'Диагн. карта с', c.diagnostic_from, { ph: DATE_PH })}
-        ${fIn('diagnostic_expiry', 'Диагн. карта до', c.diagnostic_expiry, { ph: DATE_PH })}
+        ${fIn('diagnostic_expiry', 'Диагн. карта до *', c.diagnostic_expiry, { ph: DATE_PH })}
       </div>
       <div class="row wrap" style="margin-top:14px">
         <button type="button" class="btn ghost sm" id="chk-osago" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ОСАГО (РСА, ~0,5 ₽)</button>
@@ -1696,6 +1696,7 @@ async function pageCarForm(id) {
             ${newOrgBlock('ndo')}
           </div></div>
       </div></div>
+      <div class="missbox hide" id="c-miss"></div>
       <div class="actions">
         ${id ? '<button class="btn danger" id="del">Удалить</button><div class="sp"></div>' : ''}
         <a class="btn ghost" href="${backTo || '#/vehicles'}">Отмена</a>
@@ -1807,8 +1808,19 @@ async function pageCarForm(id) {
     const f = collect($('#frm'));
     f.user_id = f.user_id || null;
     if (fgNew) { f.fgis_data = FG; f.fgis_checked_at = FG_AT; }
-    if (!f.brand_model) return toast('Укажите марку и модель');
-    if (!f.plate) return toast('Укажите госномер');
+    // Всё, что идёт в путевой лист, — обязательно. Машину «Не активен» можно сохранить
+    // и с пустыми документами: на ней листы не выпускают.
+    const F = k => $(`[data-f="${k}"]`, v), miss = [];
+    if (!f.brand_model) miss.push([F('brand_model'), 'Марка и модель']);
+    if (!f.plate) miss.push([F('plate'), 'Госномер']);
+    if (f.status !== 'off') {
+      CAR_NEED.forEach(([k, label, isDate]) => {
+        const e = isDate ? dateProblem(f[k], label[0].toUpperCase() + label.slice(1), { future: 1 })
+                         : (f[k] ? '' : label[0].toUpperCase() + label.slice(1));
+        if (e) miss.push([F(k), e]);
+      });
+    }
+    if (showMissing($('#c-miss'), miss)) return;
     if (!id && CARS.some(x => plateKey(x.plate) === plateKey(f.plate))) return toast('Машина с таким госномером уже есть');
     const isNewDrv = f.user_id === '__new';
     const nd = { name: $('#nd-name').value.trim(), phone: $('#nd-phone').value.trim(), pass: $('#nd-pass').value.trim() };
