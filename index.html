@@ -1443,7 +1443,8 @@ async function pageOrgs() {
 
 async function pageOrgForm(id) {
   await Promise.all([loadOrgs(), loadEmps()]);
-  const o = id ? ORGS.find(x => x.id === id) : { form: 'ip', is_active: true, med_required: true, inspection_mode: 'in_person', waybill_form: 'taxi', is_primary: !ORGS.length };
+  const o = id ? ORGS.find(x => x.id === id) : { form: 'ip', is_active: true, med_required: true, inspection_mode: 'in_person', waybill_form: 'taxi', is_primary: !ORGS.length,
+    medic_id: defEmp('medic'), tech_id: defEmp('tech') };
   if (!o) throw new Error('Организация не найдена');
   const medics = EMPS.filter(e => e.kind === 'medic' && (e.is_active || e.id === o.medic_id));
   const techs = EMPS.filter(e => e.kind === 'tech' && (e.is_active || e.id === o.tech_id));
@@ -2395,10 +2396,22 @@ const newOrgBlock = pfx => `
       <div><label>Медицинский сотрудник *</label><select id="${pfx}-medic">${empOpts('medic')}</select></div>
       <div><label>Технический сотрудник *</label><select id="${pfx}-tech">${empOpts('tech')}</select></div>
     </div></div>`;
-/// Медики или техники для выбора; если такой один — выбран сразу.
+/// Медик или техник для новой организации — ставится сам: как у основной организации,
+/// иначе тот, кто назначен чаще всех, иначе единственный в парке. Поменять можно руками.
+function defEmp(kind) {
+  const key = kind === 'medic' ? 'medic_id' : 'tech_id';
+  const act = EMPS.filter(e => e.kind === kind && e.is_active), ok = id => act.some(e => e.id === id);
+  const prim = ORGS.find(o => o.is_primary)?.[key];
+  if (ok(prim)) return prim;
+  const cnt = {};
+  ORGS.forEach(o => { if (ok(o[key])) cnt[o[key]] = (cnt[o[key]] || 0) + 1; });
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return top || (act.length === 1 ? act[0].id : '');
+}
+/// Медики или техники для выбора; подходящий выбран сразу.
 function empOpts(kind) {
-  const l = EMPS.filter(e => e.kind === kind && e.is_active);
-  return '<option value="">— выберите —</option>' + l.map(e => `<option value="${e.id}" ${l.length === 1 ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('');
+  const l = EMPS.filter(e => e.kind === kind && e.is_active), d = defEmp(kind);
+  return '<option value="">— выберите —</option>' + l.map(e => `<option value="${e.id}" ${e.id === d ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('');
 }
 /// Подключает список и блок новой организации; возвращает { check(), create() }.
 /// Ключ поиска: без пробелов и дефисов, латиница-двойник → кириллица (A123BC = А123ВС).
