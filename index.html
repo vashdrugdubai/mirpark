@@ -1130,7 +1130,7 @@ function driverActions(p) {
 /// Обязательные данные для путевого листа. Без них лист выйдет неполным, а это штраф.
 /// Возвращает список [поле, текст ошибки].
 const CAR_NEED = [['permit_number', 'номер разрешения на такси'], ['osgop', 'номер полиса ОСГОП'],
-  ['osgop_expiry', 'ОСГОП до', 1], ['osago_expiry', 'ОСАГО до', 1], ['diagnostic_expiry', 'диагн. карта до', 1]];
+  ['osgop_expiry', 'ОСГОП до', 1], ['osago_expiry', 'ОСАГО до', 1]];   // диагн. карта — необязательная
 function dateProblem(v, label, { future, past } = {}) {
   if (!String(v || '').trim()) return `${label} — не заполнено`;
   // дд.мм.гггг (можно 1.1.2030) или 2030-01-01 — так даты приходят из ГИБДД, ОСАГО и приложения
@@ -1260,7 +1260,7 @@ async function pageDriverForm(id) {
             <div class="full"><label>ОСГОП (номер полиса) *</label><input id="nc-osgop" autocomplete="off"></div>
             <div><label>ОСГОП до *</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
             <div><label>ОСАГО до *</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
-            <div><label>Диагн. карта до *</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>Диагн. карта до</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
           </div>
           <div class="row wrap" style="margin-top:12px"><button type="button" class="btn" id="nc-create">Создать авто</button>
             <span class="hint" style="margin:0">Машина сразу появится в гараже и выберется здесь. Дальше заполняйте водителя и организацию.</span></div></div>
@@ -1288,7 +1288,7 @@ async function pageDriverForm(id) {
     if (!n('model').value.trim()) out.push([n('model'), 'Марка и модель новой машины']);
     if (!n('permit').value.trim()) out.push([n('permit'), 'Номер разрешения на такси']);
     if (!n('osgop').value.trim()) out.push([n('osgop'), 'Номер полиса ОСГОП']);
-    [['osgop-to', 'ОСГОП до'], ['osago', 'ОСАГО до'], ['dk', 'Диагн. карта до']].forEach(([k, l]) => {
+    [['osgop-to', 'ОСГОП до'], ['osago', 'ОСАГО до']].forEach(([k, l]) => {
       const e = dateProblem(n(k).value, l, { future: 1 }); if (e) out.push([n(k), e]);
     });
     return out;
@@ -1692,7 +1692,7 @@ async function pageCarForm(id) {
         ${fIn('osago_from', 'ОСАГО с', c.osago_from, { ph: DATE_PH })}
         ${fIn('osago_expiry', 'ОСАГО до *', c.osago_expiry, { ph: DATE_PH })}
         ${fIn('diagnostic_from', 'Диагн. карта с', c.diagnostic_from, { ph: DATE_PH })}
-        ${fIn('diagnostic_expiry', 'Диагн. карта до *', c.diagnostic_expiry, { ph: DATE_PH })}
+        ${fIn('diagnostic_expiry', 'Диагн. карта до', c.diagnostic_expiry, { ph: DATE_PH })}
       </div>
       <div class="row wrap" style="margin-top:14px">
         <button type="button" class="btn ghost sm" id="chk-osago" ${MY.has_fgis ? '' : 'disabled'}>🔎 Проверить ОСАГО (РСА, ~0,5 ₽)</button>
@@ -2317,7 +2317,7 @@ const IMPORT = {
     ['plate', 'Госномер', true], ['brand_model', 'Марка и модель', true], ['garage_number', 'Гаражный номер'],
     ['vehicle_class', 'Класс ТС'], ['permit_number', 'Номер разрешения', true], ['sts', 'СТС'], ['vin', 'VIN'],
     ['year', 'Год выпуска'], ['color', 'Цвет'], ['osgop', 'ОСГОП (номер полиса)', true], ['osgop_expiry', 'ОСГОП до', true],
-    ['osago_expiry', 'ОСАГО до', true], ['diagnostic_expiry', 'Диагн. карта до', true]] },
+    ['osago_expiry', 'ОСАГО до', true], ['diagnostic_expiry', 'Диагн. карта до']] },
   drivers: { title: 'Водители', cols: [
     ['full_name', 'ФИО', true], ['phone', 'Телефон', true], ['password', 'Пароль'], ['email', 'Email'],
     ['birth_date', 'Дата рождения', true], ['driver_inn', 'ИНН', true], ['snils', 'СНИЛС', true], ['license_series_number', 'Номер ВУ', true],
@@ -2585,7 +2585,7 @@ async function pageImport() {
       const miss = cfg().cols.filter(([k, , req]) => req && !r[k]).map(([, t]) => t);
       if (miss.length) { r._err = 'нет: ' + miss.join(', '); return; }
       if (IMP_KIND === 'cars') {
-        const de = [['osgop_expiry', 'ОСГОП до'], ['osago_expiry', 'ОСАГО до'], ['diagnostic_expiry', 'Диагн. карта до']]
+        const de = [['osgop_expiry', 'ОСГОП до'], ['osago_expiry', 'ОСАГО до']]
           .map(([k, l]) => dateProblem(r[k], l, { future: 1 })).filter(Boolean);
         if (de.length) { r._err = de.join('; '); return; }
         const key = plateKey(r.plate);
