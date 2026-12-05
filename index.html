@@ -201,7 +201,7 @@
   .modal h3{font-size:19px;margin:0 0 6px}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;box-shadow:var(--shadow);max-width:90vw}
   .err{color:var(--red);font-size:13px;margin-top:10px}
-  input.miss,select.miss{border-color:var(--red)!important;background:#fff5f4;box-shadow:0 0 0 2px #f6c9c6}
+  input.miss,select.miss,input.softmiss{border-color:var(--red)!important;background:#fff5f4;box-shadow:0 0 0 2px #f6c9c6}
   .missbox{border:1px solid #f6c9c6;background:#fff1f0;color:var(--red);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:14px}
   .missbox ul{margin:6px 0 0;padding-left:18px}
   .secret{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:800;letter-spacing:1px;background:var(--gold-soft);border:1px dashed var(--gold);border-radius:12px;padding:14px;text-align:center;color:var(--gold-ink);margin:14px 0}
@@ -1129,8 +1129,15 @@ function driverActions(p) {
 
 /// Обязательные данные для путевого листа. Без них лист выйдет неполным, а это штраф.
 /// Возвращает список [поле, текст ошибки].
-const CAR_NEED = [['permit_number', 'номер разрешения на такси'], ['osgop', 'номер полиса ОСГОП'],
-  ['osgop_expiry', 'ОСГОП до', 1], ['osago_expiry', 'ОСАГО до', 1]];   // диагн. карта — необязательная
+const CAR_NEED = [['permit_number', 'номер разрешения на такси'], ['osgop', 'номер полиса ОСГОП']];
+/// Сроки ОСГОП, ОСАГО и диагн. карты — необязательные (решение владельца 2026-12-05):
+/// пустое поле горит красным как напоминание, но сохранить можно.
+function softRed(nodes) {
+  nodes.filter(Boolean).forEach(n => {
+    const paint = () => n.classList.toggle('softmiss', !n.value.trim());
+    n.addEventListener('input', paint); n.addEventListener('change', paint); paint();
+  });
+}
 function dateProblem(v, label, { future, past } = {}) {
   if (!String(v || '').trim()) return `${label} — не заполнено`;
   // дд.мм.гггг (можно 1.1.2030) или 2030-01-01 — так даты приходят из ГИБДД, ОСАГО и приложения
@@ -1258,8 +1265,8 @@ async function pageDriverForm(id) {
             <div><label>Гаражный номер</label><input id="nc-garage" autocomplete="off"></div>
             <div><label>Номер разрешения на такси *</label><input id="nc-permit" autocomplete="off"></div>
             <div class="full"><label>ОСГОП (номер полиса) *</label><input id="nc-osgop" autocomplete="off"></div>
-            <div><label>ОСГОП до *</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
-            <div><label>ОСАГО до *</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>ОСГОП до</label><input id="nc-osgop-to" placeholder="дд.мм.гггг" autocomplete="off"></div>
+            <div><label>ОСАГО до</label><input id="nc-osago" placeholder="дд.мм.гггг" autocomplete="off"></div>
             <div><label>Диагн. карта до</label><input id="nc-dk" placeholder="дд.мм.гггг" autocomplete="off"></div>
           </div>
           <div class="row wrap" style="margin-top:12px"><button type="button" class="btn" id="nc-create">Создать авто</button>
@@ -1288,11 +1295,9 @@ async function pageDriverForm(id) {
     if (!n('model').value.trim()) out.push([n('model'), 'Марка и модель новой машины']);
     if (!n('permit').value.trim()) out.push([n('permit'), 'Номер разрешения на такси']);
     if (!n('osgop').value.trim()) out.push([n('osgop'), 'Номер полиса ОСГОП']);
-    [['osgop-to', 'ОСГОП до'], ['osago', 'ОСАГО до']].forEach(([k, l]) => {
-      const e = dateProblem(n(k).value, l, { future: 1 }); if (e) out.push([n(k), e]);
-    });
     return out;
   };
+  softRed(['osgop-to', 'osago', 'dk'].map(k => $('#nc-' + k)));
   // «Создать авто»: завести машину сразу, не уходя со страницы водителя
   $('#nc-create').onclick = async () => {
     const val = x => $('#nc-' + x).value.trim();
@@ -1688,9 +1693,9 @@ async function pageCarForm(id) {
       <div class="card"><h3>Документы</h3><div class="grid2">
         ${fIn('osgop', 'ОСГОП (номер полиса) *', c.osgop, { cls: 'full', ph: 'IGSX22669396734000' })}
         ${fIn('osgop_from', 'ОСГОП с', c.osgop_from, { ph: DATE_PH })}
-        ${fIn('osgop_expiry', 'ОСГОП до *', c.osgop_expiry, { ph: DATE_PH })}
+        ${fIn('osgop_expiry', 'ОСГОП до', c.osgop_expiry, { ph: DATE_PH })}
         ${fIn('osago_from', 'ОСАГО с', c.osago_from, { ph: DATE_PH })}
-        ${fIn('osago_expiry', 'ОСАГО до *', c.osago_expiry, { ph: DATE_PH })}
+        ${fIn('osago_expiry', 'ОСАГО до', c.osago_expiry, { ph: DATE_PH })}
         ${fIn('diagnostic_from', 'Диагн. карта с', c.diagnostic_from, { ph: DATE_PH })}
         ${fIn('diagnostic_expiry', 'Диагн. карта до', c.diagnostic_expiry, { ph: DATE_PH })}
       </div>
@@ -1741,6 +1746,7 @@ async function pageCarForm(id) {
         <button class="btn" id="save">${id ? 'Сохранить' : 'Создать'}</button>
       </div>
     </div>`;
+  softRed(['osgop_expiry', 'osago_expiry', 'diagnostic_expiry'].map(k => $(`[data-f="${k}"]`, v)));
   // ── ФГИС «Такси»: последний пробив хранится у машины ──
   let FG = c.fgis_data || null, FG_AT = c.fgis_checked_at || null, fgNew = false;
   const drawFgis = () => {
@@ -2316,8 +2322,8 @@ const IMPORT = {
   cars: { title: 'Автомобили', cols: [
     ['plate', 'Госномер', true], ['brand_model', 'Марка и модель', true], ['garage_number', 'Гаражный номер'],
     ['vehicle_class', 'Класс ТС'], ['permit_number', 'Номер разрешения', true], ['sts', 'СТС'], ['vin', 'VIN'],
-    ['year', 'Год выпуска'], ['color', 'Цвет'], ['osgop', 'ОСГОП (номер полиса)', true], ['osgop_expiry', 'ОСГОП до', true],
-    ['osago_expiry', 'ОСАГО до', true], ['diagnostic_expiry', 'Диагн. карта до']] },
+    ['year', 'Год выпуска'], ['color', 'Цвет'], ['osgop', 'ОСГОП (номер полиса)', true], ['osgop_expiry', 'ОСГОП до'],
+    ['osago_expiry', 'ОСАГО до'], ['diagnostic_expiry', 'Диагн. карта до']] },
   drivers: { title: 'Водители', cols: [
     ['full_name', 'ФИО', true], ['phone', 'Телефон', true], ['password', 'Пароль'], ['email', 'Email'],
     ['birth_date', 'Дата рождения', true], ['driver_inn', 'ИНН', true], ['snils', 'СНИЛС', true], ['license_series_number', 'Номер ВУ', true],
@@ -2585,9 +2591,6 @@ async function pageImport() {
       const miss = cfg().cols.filter(([k, , req]) => req && !r[k]).map(([, t]) => t);
       if (miss.length) { r._err = 'нет: ' + miss.join(', '); return; }
       if (IMP_KIND === 'cars') {
-        const de = [['osgop_expiry', 'ОСГОП до'], ['osago_expiry', 'ОСАГО до']]
-          .map(([k, l]) => dateProblem(r[k], l, { future: 1 })).filter(Boolean);
-        if (de.length) { r._err = de.join('; '); return; }
         const key = plateKey(r.plate);
         if (seen.has(key)) r._err = 'повтор госномера в файле';
         else if (CARS.some(c => plateKey(c.plate) === key)) r._err = 'уже есть в гараже — пропустим';
