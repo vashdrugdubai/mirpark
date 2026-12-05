@@ -963,23 +963,29 @@ function firstSteps() {
 async function pageDrivers(filter = '') {
   await Promise.all([loadDrivers(), loadOrgs(), loadCars().catch(() => []), loadPark().catch(() => {})]);
   const lowLimit = (PARK?.price_per_epl_kopecks ?? 100) * 3;   // как «Кончается баланс» на Сводке
+  // Кому не хватает данных для путевого листа — считает сервер (то же правило, что при выпуске).
+  const MISS = new Map((await db(sb.rpc('admin_waybill_blockers')).catch(() => []) || []).map(r => [r.user_id, r.problems || []]));
+  const missN = DRIVERS.filter(d => MISS.has(d.id)).length;
   const v = $('#view');
   v.innerHTML = head('Водители', `<a class="btn" href="#/drivers/new">+ Добавить водителя</a>`) + `
+    ${missN ? `<div class="missbox" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <span><b>⚠️ Не хватает данных для путевого листа: ${missN} вод.</b> Откройте водителя и допишите — что именно, написано под его именем.</span>
+      <button class="btn ghost sm" id="miss-show">Показать только их</button></div>` : ''}
     <div class="toolbar">
       <input id="q" placeholder="Поиск по ФИО, телефону или госномеру…">
       <select id="f-org"><option value="">Все организации</option>
         ${ORGS.map(o => `<option value="${o.id}">${esc(orgName(o))}</option>`).join('')}<option value="none">Без организации</option></select>
-      <select id="f-st"><option value="">Любой статус</option><option value="ok">Активные</option><option value="blocked">Заблокированные</option><option value="low">Кончается баланс</option></select>
+      <select id="f-st"><option value="">Любой статус</option><option value="ok">Активные</option><option value="blocked">Заблокированные</option><option value="low">Кончается баланс</option>${missN ? `<option value="miss">⚠️ Не хватает данных (${missN})</option>` : ''}</select>
     </div><div id="list"></div>`;
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase(), org = $('#f-org').value, st = $('#f-st').value;
     const rows = DRIVERS.filter(d =>
       (!q || (d.full_name || '').toLowerCase().includes(q) || (d.phone || '').includes(digits(q) || q) || (d.plate || '').toLowerCase().includes(q)) &&
       (!org || (org === 'none' ? !d.organization_id : d.organization_id === org)) &&
-      (!st || (st === 'blocked' ? d.is_blocked : st === 'ok' ? !d.is_blocked : d.balance_kopecks < lowLimit)));
+      (!st || (st === 'blocked' ? d.is_blocked : st === 'ok' ? !d.is_blocked : st === 'miss' ? MISS.has(d.id) : d.balance_kopecks < lowLimit)));
     pagedTable($('#list'), ['ФИО', 'Телефон', 'Организация', 'Автомобиль', 'Баланс', 'Медосмотр', 'Статус', 'Создан', ''], rows, d => {
       const tr = trClick(`
-        <td><b>${esc(d.full_name || 'Без имени')}</b></td>
+        <td><b>${esc(d.full_name || 'Без имени')}</b>${MISS.has(d.id) ? `<div style="color:var(--red);font-size:12px;max-width:340px">⚠️ нет: ${esc(MISS.get(d.id).join(', '))}</div>` : ''}</td>
         <td>${phoneFmt(d.phone)}</td>
         <td>${esc(d.org_name || '—')}</td>
         <td style="white-space:nowrap">${esc(d.plate || '—')}${carPen(CARS.find(c => c.user_id === d.id)?.id)}</td>
@@ -993,6 +999,7 @@ async function pageDrivers(filter = '') {
     }, DRIVERS.length ? 'Никого не нашли — измените поиск или фильтры' : 'Водителей пока нет. Нажмите <a href="#/drivers/new" style="color:var(--gold-ink);font-weight:600">«+ Добавить водителя»</a> или загрузите списком через <a href="#/import" style="color:var(--gold-ink);font-weight:600">«Импорт из файла»</a>.');
   };
   $('#q').oninput = $('#f-org').onchange = $('#f-st').onchange = draw;
+  if ($('#miss-show')) $('#miss-show').onclick = () => { $('#f-st').value = 'miss'; draw(); };
   if (filter) $('#f-st').value = filter;
   draw();
 }
