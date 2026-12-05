@@ -966,6 +966,8 @@ async function pageDrivers(filter = '') {
   // Кому не хватает данных для путевого листа — считает сервер (то же правило, что при выпуске).
   const MISS = new Map((await db(sb.rpc('admin_waybill_blockers')).catch(() => []) || []).map(r => [r.user_id, r.problems || []]));
   const missN = DRIVERS.filter(d => MISS.has(d.id)).length;
+  // Кто уже расписался в приложении (null — на сервере ещё нет таблицы подписей: ничего не показываем).
+  const SIGN = await db(sb.from('driver_signatures').select('user_id').limit(5000)).then(r => new Set((r || []).map(x => x.user_id))).catch(() => null);
   const v = $('#view');
   v.innerHTML = head('Водители', `<a class="btn" href="#/drivers/new">+ Добавить водителя</a>`) + `
     ${missN ? `<div class="missbox" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -985,7 +987,7 @@ async function pageDrivers(filter = '') {
       (!st || (st === 'blocked' ? d.is_blocked : st === 'ok' ? !d.is_blocked : st === 'miss' ? MISS.has(d.id) : d.balance_kopecks < lowLimit)));
     pagedTable($('#list'), ['ФИО', 'Телефон', 'Организация', 'Автомобиль', 'Баланс', 'Медосмотр', 'Статус', 'Создан', ''], rows, d => {
       const tr = trClick(`
-        <td><b>${esc(d.full_name || 'Без имени')}</b>${MISS.has(d.id) ? `<div style="color:var(--red);font-size:12px;max-width:340px">⚠️ нет: ${esc(MISS.get(d.id).join(', '))}</div>` : ''}</td>
+        <td><b>${esc(d.full_name || 'Без имени')}</b>${MISS.has(d.id) ? `<div style="color:var(--red);font-size:12px;max-width:340px">⚠️ нет: ${esc(MISS.get(d.id).join(', '))}</div>` : ''}${SIGN ? (SIGN.has(d.id) ? '<div style="color:var(--green);font-size:12px">✍️ подпись есть</div>' : '<div class="muted" style="font-size:12px">✍️ ещё не расписался</div>') : ''}</td>
         <td>${phoneFmt(d.phone)}</td>
         <td>${esc(d.org_name || '—')}</td>
         <td style="white-space:nowrap">${esc(d.plate || '—')}${carPen(CARS.find(c => c.user_id === d.id)?.id)}</td>
@@ -1032,6 +1034,10 @@ async function pageDriver(id) {
   const car = CARS.find(c => c.user_id === id);
   const org = ORGS.find(o => o.id === p.organization_id);
   const kv = rows => `<dl class="kv">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val || '—'}</dd>`).join('')}</dl>`;
+  // Подпись водителя из приложения: undefined — на сервере ещё нет таблицы, строку не показываем.
+  const sig = await db(sb.from('driver_signatures').select('png,updated_at').eq('user_id', id).maybeSingle()).catch(() => undefined);
+  const sigOk = !!sig && /^[A-Za-z0-9+/=]+$/.test(sig.png || '');
+  const sigSrc = sigOk ? 'data:image/png;base64,' + sig.png : '';
   const v = $('#view');
   v.innerHTML = head(`${esc(p.full_name || 'Без имени')} <span class="pill ${p.is_blocked ? 'no' : 'ok'}" style="vertical-align:middle">${p.is_blocked ? 'заблокирован' : 'активен'}</span>`, `
       <button class="btn" id="d-add">Пополнить</button>
@@ -1049,6 +1055,10 @@ async function pageDriver(id) {
         ['ВУ', esc([p.license_series_number, p.license_class && 'кат. ' + p.license_class].filter(Boolean).join(' · '))],
         ['ВУ действует до', esc(p.license_expiry) + soonPill(p.license_expiry)],
         ['Медосмотр', p.med_required === false ? 'снят с водителя' : `по организации · ${INSPECT[p.inspection_mode] || 'способ как в организации'}`],
+        ...(sig === undefined ? [] : [['Подпись водителя', sigOk
+          ? `<a href="#" id="d-sig" title="Открыть подпись" style="display:inline-block;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px"><img src="${sigSrc}" alt="подпись" style="height:46px;max-width:180px;display:block"></a>
+             <div class="muted" style="font-size:12px">расписался ${dOnly(sig.updated_at)} · нажмите, чтобы открыть</div>`
+          : '<span class="pill no">ещё не расписался</span><div class="muted" style="font-size:12px">Водитель расписывается в приложении один раз — без подписи смена не откроется.</div>']]),
       ])}</div>
       <div class="card"><h3>Контакты и баланс</h3>${kv([
         ['Телефон (логин)', phoneFmt(p.phone)],
@@ -1068,6 +1078,14 @@ async function pageDriver(id) {
   $('#d-add').onclick = () => changeBalance(p, true, back);
   $('#d-sub').onclick = () => changeBalance(p, false, back);
   $('#d-more').onclick = () => driverActions(p);
+  if ($('#d-sig')) $('#d-sig').onclick = e => {
+    e.preventDefault();
+    modal('Подпись водителя', `<div class="muted" style="margin-bottom:10px">${esc(p.full_name || '')} · расписался ${dOnly(sig.updated_at)}</div>
+      <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center"><img src="${sigSrc}" alt="подпись" style="max-width:100%;max-height:60vh"></div>
+      <div class="hint" style="margin-top:10px">Это рисунок подписи из приложения. Он ставится в каждый путевой лист водителя.</div>
+      <div class="actions"><button class="btn" id="sig-close">Закрыть</button></div>`);
+    $('#sig-close').onclick = closeModal;
+  };
 
   const tabs = {
     async epl(box) {
