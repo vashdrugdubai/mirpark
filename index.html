@@ -701,6 +701,7 @@ function menuConfig() {
   if (isDirOutside()) return [
     { grp: 'Директор' },
     { ic: '🏢', t: 'Таксопарки', h: '#/parks' },
+    { ic: '📣', t: 'Сообщение всем паркам', h: '#/parks/push' },
   ];
   return [
     { ic: '🏠', t: 'Сводка', h: '#/' },
@@ -804,6 +805,7 @@ const ROUTES = [
   [/^#\/push$/, () => pagePush()],
   [/^#\/announcements$/, () => pageAnnouncements()],
   [/^#\/parks$/, () => pageParks()],
+  [/^#\/parks\/push$/, () => pageDirPush()],
 ];
 async function route() {
   if (!ME) return;
@@ -3085,9 +3087,53 @@ async function pageStaff() {
 }
 
 // ═══ КОММУНИКАЦИИ ══════════════════════════════════════════════════
+// Короткая инструкция к рассылке: одна для парка и для директора.
+function pushHelp(all) {
+  return `<details class="card" style="max-width:680px;margin-bottom:14px" open>
+    <summary style="cursor:pointer;font-weight:700">Как это работает — коротко</summary>
+    <ol style="margin:10px 0 0;padding-left:20px;line-height:1.6;color:var(--soft)">
+      <li>Напишите заголовок (2–3 слова) и текст. Самое важное — в первой строке: на экране телефона видно только начало.</li>
+      <li>Нажмите «Отправить». Сообщение получат <b>${all ? 'водители всех работающих парков' : 'все водители вашего парка'}</b>, кроме заблокированных.</li>
+      <li>У водителя: уведомление на телефоне и запись в приложении — колокольчик на главном экране. Там оно остаётся, даже если уведомление смахнули.</li>
+    </ol>
+    <div class="hint" style="margin-top:10px">Отменить или исправить отправленное нельзя — перечитайте текст перед отправкой.
+      Уведомление на телефон приходит тем, кто разрешил уведомления в приложении; остальные увидят сообщение, когда откроют приложение.
+      ${all ? 'Написать одному парку: «Таксопарки» → войти в парк → «Push-уведомления».' : 'Одному водителю написать отсюда нельзя — только всем сразу.'}</div>
+  </details>`;
+}
+
+// Директор: одно сообщение водителям всех парков (сервер создаёт рассылку в каждом парке).
+async function pageDirPush() {
+  const parks = (await db(sb.from('parks').select('id, name, is_active')).catch(() => [])) || [];
+  const act = parks.filter(x => x.is_active);
+  const v = $('#view');
+  v.innerHTML = head('Сообщение всем паркам') + `
+    ${pushHelp(true)}
+    <div class="card" style="max-width:680px"><h3>Отправить водителям всех парков</h3>
+      <label>Заголовок</label><input id="dp-title" maxlength="120" placeholder="например, Вышла новая версия">
+      <div style="height:12px"></div>
+      <label>Текст сообщения</label><textarea id="dp-body" rows="5" maxlength="2000" placeholder="Сообщение для водителей всех парков…"></textarea>
+      <div class="hint">Получат парки: ${act.length ? act.map(x => esc(x.name || 'без названия')).join(', ') : '—'}.</div>
+      <div style="height:16px"></div><button class="btn" id="dp-send">Отправить всем паркам</button>
+    </div>`;
+  $('#dp-send').onclick = async () => {
+    const title = $('#dp-title').value.trim(), body = $('#dp-body').value.trim();
+    if (!body) return toast('Напишите текст сообщения');
+    if (!confirm(`Отправить сообщение водителям ВСЕХ парков${act.length ? ` (парков: ${act.length})` : ''}? Отменить отправку будет нельзя.`)) return;
+    busy($('#dp-send'), true, 'Отправляю…');
+    try {
+      const n = await db(sb.rpc('director_broadcast_all', { p_title: title, p_body: body }));
+      $('#dp-title').value = ''; $('#dp-body').value = '';
+      toast(`Отправлено. Парков: ${n ?? act.length}`);
+    } catch (e) { toast(errMsg(e)); }
+    busy($('#dp-send'), false);
+  };
+}
+
 async function pagePush() {
   const v = $('#view');
   v.innerHTML = head('Push-уведомления') + `
+    ${pushHelp(false)}
     <div class="card" style="max-width:680px"><h3>Отправить всем водителям</h3>
       <label>Заголовок</label><input id="bc-title" placeholder="например, Важно">
       <div style="height:12px"></div>
