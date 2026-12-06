@@ -3243,7 +3243,27 @@ async function pageParks() {
         <button class="btn" data-a="open">Открыть кабинет</button>
         <button class="btn ghost" data-a="toggle">${p.is_active ? 'Отключить' : 'Включить'}</button>
         <button class="btn ghost" data-a="fgis">${FG[p.id] ? 'ФГИС: подключён ✓' : 'Подключить ФГИС'}</button>
+        <button class="btn ghost" data-a="ownerpass">🔑 Новый пароль владельцу</button>
       </div>`);
+    // Владелец потерял пароль (или временный не дошёл): директор выдаёт новый временный.
+    $('[data-a="ownerpass"]', card).onclick = async e => {
+      const btn = e.currentTarget;
+      busy(btn, true, 'Ищу владельца…');
+      try {
+        const own = ((await db(sb.from('profiles').select('id, email, full_name')
+          .eq('park_id', p.id).eq('role', 'admin').order('created_at').limit(1))) || [])[0];
+        if (!own) { toast('У этого парка нет владельца'); return; }
+        const login = own.email || p.owner_email || p.contact_email || '';
+        if (!confirm(`Выдать владельцу «${p.name}» новый временный пароль?\nВход: ${login}\nСтарый пароль перестанет работать.`)) return;
+        const pass = tempPass();
+        busy(btn, true, 'Меняю пароль…');
+        await callApi({ action: 'reset_password', user_id: own.id, password: pass });
+        // при входе попросить заменить на свой; не получилось — пароль всё равно рабочий
+        await sb.from('profiles').update({ must_change_password: true }).eq('id', own.id);
+        showTempPassword(p.name, login, pass, `Новый пароль — «${p.name}»`);
+      } catch (err) { toast(errMsg(err)); }
+      finally { busy(btn, false); }
+    };
     $('[data-a="open"]', card).onclick = async e => {
       busy(e.currentTarget, true, 'Открываю…');
       const { error } = await sb.rpc('director_view_park', { p_park: p.id });
@@ -3292,13 +3312,20 @@ async function pageParks() {
   };
 }
 
-/// Временный пароль показывается ОДИН раз — потом его не восстановить.
-function showTempPassword(name, email, password) {
-  const m = modal(`«${name}» заведён`, `
+/// Временный пароль для владельца парка: читаемый, без похожих символов (как на сервере).
+function tempPass() {
+  const pick = (abc, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => abc[x % abc.length]).join('');
+  return `MP-${pick('ABCDEFGHJKLMNPQRSTUVWXYZ', 4)}-${pick('23456789', 4)}`;
+}
+
+/// Временный пароль показывается один раз. Потеряли — «Новый пароль владельцу» в карточке парка.
+function showTempPassword(name, email, password, title) {
+  const m = modal(title || `«${name}» заведён`, `
     <p class="muted" style="margin:0">Перешлите владельцу эти данные для входа.</p>
     <p style="margin:16px 0 0"><b>Вход:</b> ${esc(email)}</p>
     <div class="secret">${esc(password)}</div>
-    <p class="hint">Пароль показывается один раз. При первом входе система попросит заменить его на постоянный.</p>
+    <p class="hint">Пароль показывается один раз. При входе система попросит заменить его на постоянный.
+      Если потеряете — в карточке парка есть кнопка «Новый пароль владельцу».</p>
     <div style="height:14px"></div>
     <div class="actions"><button class="btn ghost" id="tp-copy">Скопировать</button><button class="btn" id="tp-ok">Готово</button></div>`);
   m.parentElement.onclick = null;
