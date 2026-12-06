@@ -1991,38 +1991,119 @@ function wbCells(w) {
 }
 
 async function pageWaybills() {
-  await loadDrivers();
+  await Promise.all([loadDrivers(), loadCars().catch(() => [])]);
   const v = $('#view');
-  v.innerHTML = head('Путевые листы', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
+  const cars = [...new Map(CARS.filter(c => c.plate).map(c => [skey(c.plate), c])).values()];
+  v.innerHTML = head('Путевые листы', `<button class="btn ghost" id="csv">Скачать CSV</button>
+      <button class="btn" id="pdf-all">Скачать все за период (PDF)</button>`) + `
+    <div class="toolbar" style="margin-bottom:8px">
+      <span class="muted" style="font-size:13px">С</span><input type="date" id="from" value="${isoDay(monthStart())}" style="max-width:170px;flex:1 1 130px">
+      <span class="muted" style="font-size:13px">По</span><input type="date" id="to" value="${isoDay(new Date())}" style="max-width:170px;flex:1 1 130px">
+      <button class="btn ghost sm" data-q="today">Сегодня</button><button class="btn ghost sm" data-q="yesterday">Вчера</button>
+      <button class="btn ghost sm" data-q="week">Неделя</button><button class="btn ghost sm" data-q="month">Месяц</button>
+    </div>
     <div class="toolbar">
       <select id="drv"><option value="">Все водители</option>${DRIVERS.map(d => `<option value="${d.id}">${esc(d.full_name || phoneFmt(d.phone))}</option>`).join('')}</select>
-      ${periodInputs()}<button class="btn dark" id="go">Сформировать</button>
+      <select id="car"><option value="">Все автомобили</option>${cars.map(c => `<option value="${esc(skey(c.plate))}">${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}</option>`).join('')}</select>
+      <button class="btn dark" id="go">Сформировать</button>
     </div><div id="list"></div>`;
   let rows = [];
   const load = async () => {
     const [from, to] = periodRange();
-    rows = await db(sb.rpc('admin_waybills', { p_from: from?.toISOString() ?? null, p_to: to?.toISOString() ?? null, p_user: $('#drv').value || null, p_limit: 5000 })) || [];
-    pagedTable($('#list'), ['Номер', 'Водитель', 'Выезд', 'Действует до', 'Автомобиль', 'Одометр', 'Статус'], rows, w => {
-      const cells = wbCells(w).replace('</td>', `</td><td>${esc(w.driver_name || '—')}</td>`);
+    const car = $('#car').value;
+    const all = await db(sb.rpc('admin_waybills', { p_from: from?.toISOString() ?? null, p_to: to?.toISOString() ?? null, p_user: $('#drv').value || null, p_limit: 5000 })) || [];
+    rows = car ? all.filter(w => skey(w.snapshot?.vehicle_plate) === car) : all;
+    pagedTable($('#list'), ['Номер', 'Водитель', 'Выезд', 'Действует до', 'Автомобиль', 'Одометр', 'Статус', ''], rows, w => {
+      const cells = wbCells(w).replace('</td>', `</td><td>${esc(w.driver_name || '—')}</td>`) + '<td style="text-align:right"><button class="btn ghost sm">Смотреть</button></td>';
       const tr = el('tr', 'click', cells);
       tr.onclick = () => openWaybill(w);
       return tr;
     }, 'За выбранный период листов нет. Листы появляются здесь, когда водители выпускают их в приложении.');
   };
   // «Сформировать»: видно, что нажалось, и сколько нашлось.
-  $('#go').onclick = async () => {
+  const run = async () => {
     const b = $('#go'); b.disabled = true; b.textContent = 'Загружаю…';
     try { await load(); toast(rows.length ? `Найдено: ${rows.length}` : 'За выбранный период ничего нет'); }
     catch (e) { toast(errMsg(e)); }
     b.disabled = false; b.textContent = 'Сформировать';
   };
+  $('#go').onclick = run;
+  // Быстрые периоды: ставим даты и сразу показываем.
+  $$('[data-q]', v).forEach(b => b.onclick = () => {
+    const n = new Date(), day = 86400000;
+    const [f, t] = { today: [n, n], yesterday: [new Date(n - day), new Date(n - day)], week: [new Date(n - 6 * day), n], month: [monthStart(), n] }[b.dataset.q];
+    $('#from').value = isoDay(f); $('#to').value = isoDay(t);
+    run();
+  });
   $('#csv').onclick = () => {
     if (!rows.length) return toast('Нечего выгружать');
     downloadCsv('putevye-listy.csv', [['Номер', 'Водитель', 'Машина', 'Госномер', 'Выезд', 'Действует до', 'Возврат', 'Одометр выезд', 'Одометр возврат', 'Медосмотр', 'Техконтроль'],
       ...rows.map(w => { const s = w.snapshot || {}; return [w.number, w.driver_name, s.vehicle_brand_model, s.vehicle_plate, dt(w.start_at), dt(w.end_at),
         w.closed_at ? dt(w.closed_at) : '', w.odometer_start, w.odometer_end ?? '', s.med_check_at ? dt(s.med_check_at) : '', s.tech_check_at ? dt(s.tech_check_at) : '']; })]);
   };
+  // Все листы за период одним файлом PDF: по листу на страницу, в том же виде, что «Смотреть».
+  $('#pdf-all').onclick = async e => {
+    const b = e.currentTarget;
+    if (!rows.length) return toast('За выбранный период листов нет');
+    if (inApp()) return toast('Общий PDF скачивается с компьютера: откройте mir-park.com в браузере');
+    if (rows.length > WB_PDF_MAX) return toast(`Листов ${rows.length} — это слишком много для одного файла. Сузьте период или выберите водителя (до ${WB_PDF_MAX}).`);
+    const list = [...rows].reverse();   // от старых к новым
+    busy(b, true, 'Готовлю…');
+    try {
+      await loadPdfLibs();
+      const sigs = await loadSignatures(list.map(w => w.user_id));
+      const pdf = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
+      for (let i = 0; i < list.length; i++) {
+        b.textContent = `Готовлю ${i + 1} из ${list.length}…`;
+        if (i) pdf.addPage();
+        await addSheetToPdf(pdf, list[i], sigs.get(list[i].user_id), 1.6);
+      }
+      pdf.save(`putevye-listy_${$('#from').value || 'nachalo'}_${$('#to').value || 'segodnya'}.pdf`);
+      toast(`Готово: ${list.length} лист. в одном файле`);
+    } catch (err) { toast('Не получилось собрать PDF: ' + errMsg(err)); }
+    busy(b, false);
+  };
   await load();
+}
+
+/// Сколько листов кладём в один PDF: больше — браузеру не хватит памяти.
+const WB_PDF_MAX = 200;
+const wbQrData = w => (w.snapshot || {}).qr_link || `https://mir-park.com/check.html?id=${w.id}`;
+
+/// Подписи водителей (рисунок из приложения) → Map(user_id → адрес картинки). Нет доступа или таблицы — пусто.
+async function loadSignatures(ids) {
+  const uniq = [...new Set(ids.filter(Boolean))], out = new Map();
+  for (let i = 0; i < uniq.length; i += 100) {
+    const part = await db(sb.from('driver_signatures').select('user_id,png').in('user_id', uniq.slice(i, i + 100))).catch(() => []) || [];
+    part.forEach(r => { if (/^[A-Za-z0-9+/=]+$/.test(r.png || '')) out.set(r.user_id, 'data:image/png;base64,' + r.png); });
+  }
+  return out;
+}
+
+/// Библиотеки для «Скачать PDF» — грузим только когда нужны.
+let PDF_P = null;
+function loadPdfLibs() {
+  if (window.html2canvas && window.jspdf) return Promise.resolve();
+  const add = src => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error('Нет связи с интернетом — библиотека PDF не загрузилась')); document.head.appendChild(sc); });
+  return PDF_P ||= Promise.all([
+    add('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
+    add('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),
+  ]).catch(e => { PDF_P = null; throw e; });
+}
+
+/// Нарисовать лист в невидимой рамке и положить картинкой на текущую страницу PDF (A4).
+async function addSheetToPdf(pdf, w, sigSrc, scale = 2) {
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  try {
+    const doc = fr.contentDocument;
+    doc.open(); doc.write(await waybillPrintHtml(w, w.snapshot || {}, wbQrData(w), { sig: sigSrc, embed: true })); doc.close();
+    await Promise.all([...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    const canvas = await window.html2canvas(doc.querySelector('.page'), { scale, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 794 });
+    const W = 595.28, H = 841.89, k = Math.min(W / canvas.width, H / canvas.height);
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.86), 'JPEG', (W - canvas.width * k) / 2, 0, canvas.width * k, canvas.height * k, undefined, 'FAST');
+  } finally { fr.remove(); }
 }
 
 /// Размер картинки (ширина/высота) — чтобы отличить широкий штамп от круглой печати.
@@ -2034,7 +2115,7 @@ const imgSize = url => new Promise(ok => {
 /// (lib/services/waybill_pdf.dart): шапка, организация, водитель, ТС, медосмотр и
 /// техконтроль с печатями, выпуск на линию, памятка, перерывы, послесменный блок с QR.
 /// Печати — из карточек медика и техника, чьи ФИО стоят в листе, и только если отметка есть.
-async function waybillPrintHtml(w, s, qrData) {
+async function waybillPrintHtml(w, s, qrData, opt = {}) {
   await Promise.all([loadEmps().catch(() => []), loadQrLib()]);
   const v = x => esc(x ?? '');
   const dd = x => x ? new Date(x).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
@@ -2091,6 +2172,7 @@ async function waybillPrintHtml(w, s, qrData) {
   .c.b{font-weight:bold}
   .mark{border:.7pt solid #1e4fa3;border-radius:2pt;padding:3pt;display:flex;align-items:center;width:100%;height:100%}
   @media screen{body{background:#eee;padding:16px}.page{background:#fff;padding:20pt 24pt;box-shadow:0 1px 6px rgba(0,0,0,.2)}}
+  ${opt.embed ? '@media screen{body{background:#fff;padding:0}.page{width:595pt;box-shadow:none}}' : ''}
 </style></head><body><div class="page">
 
 <div class="r" style="align-items:flex-start">
@@ -2140,7 +2222,7 @@ ${checkRow('КОНТРОЛЬ ТЕХНИЧЕСКОГО СОСТОЯНИЯ ТРА�
 <div style="height:4pt"></div>
 <div class="c" style="font-size:6.2pt;line-height:1.2;padding:4pt;display:block">ПАМЯТКА ВОДИТЕЛЮ. Соблюдайте режим труда и отдыха: длительность ежедневного отдыха не менее 11 часов; перерыв для отдыха и питания не более 5 часов, но не позже 4 часов после начала работы. При неисправностях (поломка, неработающий фонарь, повреждённые «шашечки»), отсутствии документов прекратите заказы, вернитесь в автопарк и сообщите механику. Это предотвратит штрафы и обеспечит безопасность!</div>
 <div style="height:4pt"></div>
-${r(c(2, 'ВОДИТЕЛЬ', { b: 1, fs: 7, h: 32 }), c(6, v(s.full_name || w.driver_name), { b: 1, fs: 8, h: 32 }), c(2, 'ПОДПИСЬ', { fs: 7, ctr: 1, h: 32 }), c(2, '', { h: 32 }))}
+${r(c(2, 'ВОДИТЕЛЬ', { b: 1, fs: 7, h: 32 }), c(6, v(s.full_name || w.driver_name), { b: 1, fs: 8, h: 32 }), c(2, 'ПОДПИСЬ', { fs: 7, ctr: 1, h: 32 }), `<div class="c ctr" style="flex:2;height:32pt;padding:1pt">${opt.sig ? `<img src="${opt.sig}" alt="подпись" style="max-width:100%;max-height:100%;object-fit:contain">` : ''}</div>`)}
 ${r(c(1, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', { b: 1, ctr: 1, fs: 7 }))}
 ${r(c(1, 'ПЕРЕРЫВ НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ПЕРЕРЫВ ОКОНЧЕН', { fs: 6.5, ctr: 1 }), c(1, 'ОБЕД НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ОБЕД ОКОНЧЕН', { fs: 6.5, ctr: 1 }))}
 ${r(c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }))}
@@ -2162,61 +2244,61 @@ ${r(c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h:
 </div></body></html>`;
 }
 
-function openWaybill(w) {
+/// «Смотреть»: полный путевой лист, как у водителя в приложении (форма № 390, печати,
+/// подпись водителя, QR). Лист рисуется в рамке и ужимается под ширину экрана.
+async function openWaybill(w) {
   const s = w.snapshot || {};
-  const row = (k, val) => `<tr><td class="muted" style="padding:6px 10px;border:0;width:190px">${k}</td><td style="padding:6px 10px;border:0;font-weight:600">${esc(val || '—')}</td></tr>`;
-  const m = modal(`Путевой лист № ${w.number}`, `
-    <div id="wb-print">
-      <div style="text-align:center;margin-bottom:14px">
-        <div style="font-size:18px;font-weight:800">ПУТЕВОЙ ЛИСТ № ${esc(w.number)}</div>
-        <div class="muted" style="font-size:13px">легкового такси · по приказу Минтранса России № 390 от 28.09.2022</div>
-      </div>
-      <table>
-        ${row('Организация', s.org_full_name || s.ip_name)}
-        ${row('ОГРН / ИНН', [s.ogrnip, s.inn].filter(Boolean).join(' / '))}
-        ${row('Адрес', s.org_address)}
-        ${row('Водитель', s.full_name || w.driver_name)}
-        ${row('Вод. удостоверение', [s.license_series_number, s.license_class && ('кат. ' + s.license_class)].filter(Boolean).join(' · '))}
-        ${row('СНИЛС / ИНН вод.', [s.snils, s.driver_inn].filter(Boolean).join(' / '))}
-        ${row('Автомобиль', [s.vehicle_brand_model, s.vehicle_plate].filter(Boolean).join(' · '))}
-        ${row('Гаражный / табельный', [s.garage_number, s.tabel_number].filter(Boolean).join(' / '))}
-        ${row('Выезд', dt(w.start_at))}
-        ${row('Действует до', dt(w.end_at))}
-        ${row('Возврат', w.closed_at ? dt(w.closed_at) : 'смена не закрыта')}
-        ${row('Одометр', `${w.odometer_start || 0} км${w.odometer_end ? ' → ' + w.odometer_end + ' км' : ''}`)}
-        ${row('Медосмотр', s.med_check_at ? `пройден ${dOnly(s.med_check_at)} ${tOnly(s.med_check_at)} · ${s.medic_name || ''} ${s.med_org_name || ''}` : 'нет отметки')}
-        ${row('Техконтроль', s.tech_check_at ? `пройден ${dOnly(s.tech_check_at)} ${tOnly(s.tech_check_at)} · ${s.controller_name || ''}` : 'нет отметки')}
-      </table>
-      <div id="wb-qr" style="display:flex;gap:14px;align-items:center;margin-top:14px"></div>
-    </div>
-    <div style="height:18px"></div>
-    <div class="actions">
+  const m = modal(`Путевой лист ${s.series || 'МП'} № ${w.number}`, `
+    <div id="wb-box" style="border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;min-height:120px">
+      <div class="muted" style="padding:24px;text-align:center">Готовим путевой лист…</div></div>
+    <div style="height:14px"></div>
+    <div class="actions" style="flex-wrap:wrap">
       ${w.user_id ? `<a class="btn ghost" href="#/drivers/${w.user_id}">Карточка водителя</a>` : ''}
       <button class="btn ghost" id="wb-close">Закрыть</button>
-      <button class="btn" id="wb-print-btn">Печать / PDF</button>
+      <button class="btn ghost" id="wb-print-btn">Печать</button>
+      <button class="btn" id="wb-pdf-btn">Скачать PDF</button>
     </div>`);
+  m.style.maxWidth = '880px';
   $('#wb-close', m).onclick = closeModal;
-  // QR — как в листе из приложения: карточка машины в ФГИС «Такси», иначе страница проверки листа.
-  const qrData = s.qr_link || `https://mir-park.com/check.html?id=${w.id}`;
-  loadQrLib().then(() => {
-    const q = window.qrcode(0, 'M'); q.addData(qrData); q.make();
-    $('#wb-qr', m).innerHTML = `<div style="width:120px;height:120px;flex:none">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
-      <div class="muted" style="font-size:12px">${s.qr_link ? 'QR-код: карточка автомобиля в ФГИС «Такси»' : 'QR-код: проверка путевого листа'}</div>`;
-  }).catch(() => { $('#wb-qr', m).innerHTML = '<div class="muted" style="font-size:12px">QR-код не загрузился — проверьте интернет и откройте лист ещё раз.</div>'; });
-  $('#wb-print-btn', m).onclick = async () => {
-    // В приложении новых окон нет — приложение само строит бланк листа (PDF).
+  const sig = (await loadSignatures([w.user_id])).get(w.user_id);
+  const box = $('#wb-box', m);
+  if (!box.isConnected) return;   // окно уже закрыли
+  let fr = null;
+  try {
+    const html = await waybillPrintHtml(w, s, wbQrData(w), { sig, embed: true });
+    if (!box.isConnected) return;
+    fr = document.createElement('iframe');
+    fr.title = 'Путевой лист';
+    fr.style.cssText = 'width:794px;height:1123px;border:0;transform-origin:0 0;display:block';
+    box.innerHTML = ''; box.appendChild(fr);
+    fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close();
+    const fit = () => {
+      if (!box.isConnected) return removeEventListener('resize', fit);
+      const k = Math.min(1, box.clientWidth / 798);   // чуть с запасом, чтобы правый край не резался
+      const h = Math.max(fr.contentDocument.querySelector('.page')?.offsetHeight || 0, 600) + 8;
+      fr.style.height = h + 'px'; fr.style.transform = `scale(${k})`; box.style.height = Math.ceil(h * k) + 'px';
+    };
+    await Promise.all([...fr.contentDocument.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    fit(); addEventListener('resize', fit);
+  } catch (e) { box.innerHTML = `<div class="muted" style="padding:24px;text-align:center">Лист не открылся: ${esc(errMsg(e))}</div>`; }
+
+  $('#wb-print-btn', m).onclick = () => {
+    // В приложении приложение само строит бланк листа (PDF) и открывает печать.
     if (inApp()) { window.MirParkApp.postMessage('waybill:' + w.id); return; }
-    // Окно открываем сразу по нажатию — иначе браузер посчитает его всплывающим.
-    const win = window.open('', '_blank');
-    if (!win) return toast('Браузер заблокировал окно печати — разрешите всплывающие окна');
-    win.document.write('<p style="font-family:Arial;padding:24px">Готовим путевой лист…</p>');
+    if (!fr) return toast('Лист ещё не готов');
+    fr.contentWindow.focus(); fr.contentWindow.print();
+  };
+  $('#wb-pdf-btn', m).onclick = async e => {
+    if (inApp()) { window.MirParkApp.postMessage('waybill:' + w.id); return; }
+    const b = e.currentTarget;
+    busy(b, true, 'Готовлю PDF…');
     try {
-      const html = await waybillPrintHtml(w, s, qrData);
-      win.document.open(); win.document.write(html); win.document.close();
-      const imgs = [...win.document.images];
-      await Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-      setTimeout(() => win.print(), 200);
-    } catch (e) { win.close(); toast(errMsg(e)); }
+      await loadPdfLibs();
+      const pdf = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
+      await addSheetToPdf(pdf, w, sig, 2.5);
+      pdf.save(`putevoy-list_${s.series || 'MP'}-${w.number}.pdf`);
+    } catch (err) { toast('Не получилось собрать PDF: ' + errMsg(err)); }
+    busy(b, false);
   };
 }
 
