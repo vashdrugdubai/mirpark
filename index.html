@@ -204,6 +204,7 @@
   input.miss,select.miss,input.softmiss{border-color:var(--red)!important;background:#fff5f4;box-shadow:0 0 0 2px #f6c9c6}
   .missbox{border:1px solid #f6c9c6;background:#fff1f0;color:var(--red);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:14px}
   .missbox ul{margin:6px 0 0;padding-left:18px}
+  .mbadge{display:inline-block;min-width:18px;padding:0 5px;margin-left:8px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
   .secret{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:800;letter-spacing:1px;background:var(--gold-soft);border:1px dashed var(--gold);border-radius:12px;padding:14px;text-align:center;color:var(--gold-ink);margin:14px 0}
   .note{background:#fafaf8;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--soft)}
 </style>
@@ -727,6 +728,17 @@ function menuConfig() {
     { ic: '📣', t: 'Объявления', h: '#/announcements' },
   ];
 }
+// Сколько водителей не могут выпустить лист (не хватает данных) — кружок в меню и плашка на Сводке.
+let MISS_N = 0;
+function setMissN(n) {
+  MISS_N = n || 0;
+  const b = document.getElementById('miss-badge');
+  if (b) { b.textContent = MISS_N || ''; b.classList.toggle('hide', !MISS_N); }
+}
+async function loadMissN() {
+  try { setMissN(((await db(sb.rpc('admin_waybill_blockers'))) || []).length); } catch { /* сервер старый или нет связи — оставляем как было */ }
+  return MISS_N;
+}
 const OPEN = new Set(JSON.parse((() => { try { return localStorage.getItem('mp_menu') || '["drivers"]'; } catch { return '["drivers"]'; } })()));
 function buildMenu() {
   const box = $('#menu');
@@ -738,7 +750,7 @@ function buildMenu() {
       a.href = it.h; a.dataset.h = it.h;
       return box.appendChild(a);
     }
-    const b = el('button', 'mi' + (OPEN.has(it.key) ? ' open' : ''), `<span class="ic">${it.ic}</span>${esc(it.t)}<span class="car">▶</span>`);
+    const b = el('button', 'mi' + (OPEN.has(it.key) ? ' open' : ''), `<span class="ic">${it.ic}</span>${esc(it.t)}${it.key === 'drivers' ? `<span class="mbadge${MISS_N ? '' : ' hide'}" id="miss-badge" title="Не хватает данных для путевого листа">${MISS_N || ''}</span>` : ''}<span class="car">▶</span>`);
     const sub = el('div', 'sub' + (OPEN.has(it.key) ? '' : ' hide'));
     it.sub.forEach(([t, h]) => { const a = el('a', 'mi', esc(t)); a.href = h; a.dataset.h = h; sub.appendChild(a); });
     b.onclick = () => {
@@ -874,7 +886,7 @@ async function pageDashboard() {
   // свежие списки — для «Первых шагов»
   const [d] = await Promise.all([db(sb.rpc('admin_dashboard', { p_period: PERIOD })),
     loadOrgs().catch(() => {}), loadEmps().catch(() => {}), loadCars().catch(() => {}), loadDrivers().catch(() => {}),
-    loadPark().catch(() => {})]);
+    loadPark().catch(() => {}), loadMissN()]);
   const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const v = $('#view');
   v.innerHTML = head(`Сводка <span class="muted" style="font-size:13px;font-weight:400">данные на ${now}</span>`,
@@ -882,6 +894,7 @@ async function pageDashboard() {
       .map(([k, t]) => `<button data-p="${k}" class="${k === PERIOD ? 'on' : ''}">${t}</button>`).join('')}</div>`) + `
     ${firstSteps()}
     <div class="alerts">
+      ${MISS_N ? `<a class="alert red" href="#/drivers?f=miss">🚫 Не могут выпустить лист — не хватает данных <b>${MISS_N}</b></a>` : ''}
       ${d.open_overdue ? `<a class="alert red" href="#/reports/shifts">⏱ Смены не закрыты вовремя <b>${d.open_overdue}</b></a>` : ''}
       ${d.expiring_docs ? `<a class="alert" href="#/reports/expiring">⚠️ Истекают документы за 30 дней <b>${d.expiring_docs}</b></a>` : ''}
       ${d.low_balance ? `<a class="alert" href="#/drivers?f=low">🪫 Кончается баланс <b>${d.low_balance}</b></a>` : ''}
@@ -966,6 +979,7 @@ async function pageDrivers(filter = '') {
   // Кому не хватает данных для путевого листа — считает сервер (то же правило, что при выпуске).
   const MISS = new Map((await db(sb.rpc('admin_waybill_blockers')).catch(() => []) || []).map(r => [r.user_id, r.problems || []]));
   const missN = DRIVERS.filter(d => MISS.has(d.id)).length;
+  setMissN(missN);
   // Кто уже расписался в приложении (null — на сервере ещё нет таблицы подписей: ничего не показываем).
   const SIGN = await db(sb.from('driver_signatures').select('user_id').limit(5000)).then(r => new Set((r || []).map(x => x.user_id))).catch(() => null);
   const v = $('#view');
