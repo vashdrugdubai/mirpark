@@ -715,6 +715,7 @@ function menuConfig() {
     { grp: 'Отчёты' },
     { ic: '📄', t: 'Путевые листы', h: '#/reports/waybills' },
     { ic: '📅', t: 'Истекающие документы', h: '#/reports/expiring' },
+    { ic: '🩺', t: 'Журнал осмотров', h: '#/reports/checks' },
     { ic: '⏱', t: 'Незакрытые смены', h: '#/reports/shifts' },
     { ic: '💳', t: 'Платежи', h: '#/reports/payments' },
     { ic: '💤', t: 'Неактивные водители', h: '#/reports/inactive' },
@@ -792,6 +793,7 @@ const ROUTES = [
   [/^#\/vehicles\/([\w-]+)$/, m => pageCarForm(m[1])],
   [/^#\/reports\/waybills$/, () => pageWaybills()],
   [/^#\/reports\/expiring$/, () => pageExpiring()],
+  [/^#\/reports\/checks$/, () => pageChecks()],
   [/^#\/reports\/shifts$/, () => pageShifts()],
   [/^#\/reports\/payments$/, () => pagePayments()],
   [/^#\/reports\/inactive$/, () => pageInactive()],
@@ -2342,6 +2344,92 @@ async function pageExpiring() {
   $('#csv').onclick = () => rows.length ? downloadCsv('istekayushchie-dokumenty.csv',
     [['Документ', 'Кого касается', 'Действует до', 'Осталось дней'], ...rows.map(d => [d.title, d.who, dOnly(d.expires), d.days_left])]) : toast('Нечего выгружать');
   await load();
+}
+
+// Журнал осмотров (2026-12-10): медосмотры и техконтроль из путевых листов —
+// до смены и после неё. Время — то, что указал водитель в приложении.
+// Строки собираются из снимка листа; отдельной таблицы в базе нет.
+const ckDay = s => new Date(s).toLocaleDateString('ru-RU');
+const ckTime = s => new Date(s).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+function checkRows(list, kind) {
+  const out = [];
+  for (const w of list) {
+    const s = w.snapshot || {};
+    const base = { num: w.number, driver: w.driver_name || s.full_name || '',
+      plate: s.vehicle_plate || '', car: s.vehicle_brand_model || '' };
+    if (kind === 'med') {
+      if (s.med_check_at) out.push({ ...base, at: s.med_check_at, type: 'Предсменный', res: 'Допущен', who: s.medic_name || '' });
+      if (s.post_med_at) out.push({ ...base, at: s.post_med_at, type: 'Послесменный', res: 'Пройден', who: s.medic_name || '' });
+    } else {
+      if (s.tech_check_at) out.push({ ...base, at: s.tech_check_at, type: 'Предрейсовый', res: 'Выпуск разрешён', who: s.controller_name || '', odo: w.odometer_start });
+      if (s.post_tech_at) out.push({ ...base, at: s.post_tech_at, type: 'Послерейсовый', res: 'Пройден', who: s.controller_name || '', odo: w.odometer_end ?? '' });
+    }
+  }
+  return out.sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+
+async function pageChecks() {
+  await loadDrivers();
+  const v = $('#view');
+  v.innerHTML = head('Журнал осмотров', `<button class="btn ghost" id="csv">Скачать CSV</button>
+      <button class="btn ghost" id="print">Печать</button>`) + `
+    <p class="muted" style="margin:-8px 0 14px;max-width:780px">Медосмотры и техконтроль из путевых листов — перед сменой и после неё.
+      Время указывает водитель в приложении, когда отмечает осмотр.</p>
+    <div class="toolbar" style="margin-bottom:8px">
+      <button class="btn sm" data-k="med">Медосмотры</button><button class="btn ghost sm" data-k="tech">Техконтроль</button>
+    </div>
+    <div class="toolbar">
+      <span class="muted" style="font-size:13px">Период</span>${periodInputs()}
+      <select id="drv"><option value="">Все водители</option>${DRIVERS.map(d => `<option value="${d.id}">${esc(d.full_name || phoneFmt(d.phone))}</option>`).join('')}</select>
+      <button class="btn dark" id="go">Сформировать</button>
+    </div><div id="list"></div>`;
+  let kind = 'med', rows = [], list = [];
+  const cols = () => kind === 'med'
+    ? ['Дата', 'Время', 'Водитель', 'Вид', 'Результат', 'Медработник', 'Путевой лист']
+    : ['Дата', 'Время', 'Госномер', 'Автомобиль', 'Водитель', 'Одометр', 'Вид', 'Результат', 'Контролёр', 'Путевой лист'];
+  const cells = r => kind === 'med'
+    ? [ckDay(r.at), ckTime(r.at), r.driver, r.type, r.res, r.who, '№' + r.num]
+    : [ckDay(r.at), ckTime(r.at), r.plate, r.car, r.driver, r.odo, r.type, r.res, r.who, '№' + r.num];
+  const show = () => pagedTable($('#list'), cols(), rows,
+    r => el('tr', '', cells(r).map(c => `<td>${esc(c ?? '')}</td>`).join('')),
+    'За выбранный период осмотров нет.');
+  const load = async () => {
+    const [from, to] = periodRange();
+    list = await db(sb.rpc('admin_waybills', { p_from: from?.toISOString() ?? null, p_to: to?.toISOString() ?? null, p_user: $('#drv').value || null, p_limit: 5000 })) || [];
+    rows = checkRows(list, kind);
+    show();
+  };
+  const run = async () => {
+    const b = $('#go'); b.disabled = true; b.textContent = 'Загружаю…';
+    try { await load(); toast(rows.length ? `Записей: ${rows.length}` : 'За выбранный период ничего нет'); }
+    catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = 'Сформировать';
+  };
+  $('#go').onclick = run;
+  $$('[data-k]', v).forEach(b => b.onclick = () => {
+    kind = b.dataset.k;
+    $$('[data-k]', v).forEach(x => x.classList.toggle('ghost', x !== b));
+    rows = checkRows(list, kind); show();
+  });
+  const title = () => kind === 'med' ? 'Журнал медицинских осмотров водителей' : 'Журнал контроля технического состояния транспортных средств';
+  $('#csv').onclick = () => rows.length
+    ? downloadCsv(kind === 'med' ? 'zhurnal-medosmotrov.csv' : 'zhurnal-tehkontrolya.csv', [cols(), ...rows.map(cells)])
+    : toast('Нечего выгружать');
+  $('#print').onclick = () => {
+    if (!rows.length) return toast('Нечего печатать');
+    if (inApp()) return toast('Печать — с компьютера: откройте mir-park.com в браузере');
+    const w = window.open('', '_blank');
+    if (!w) return toast('Браузер не дал открыть окно печати');
+    const [f, t] = [$('#from').value, $('#to').value].map(x => x ? x.split('-').reverse().join('.') : '');
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title())}</title>
+      <style>body{font:12px Arial,sans-serif;margin:20px}h1{font-size:16px;margin:0 0 4px}p{margin:0 0 12px;color:#555}
+      table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:4px 6px;text-align:left}th{background:#eee}</style>
+      <h1>${esc(title())}</h1><p>${esc(MY.park_name || '')}${f || t ? ` · с ${f} по ${t}` : ''}</p>
+      <table><tr><th>№</th>${cols().map(c => `<th>${esc(c)}</th>`).join('')}</tr>
+      ${rows.map((r, i) => `<tr><td>${i + 1}</td>${cells(r).map(c => `<td>${esc(c ?? '')}</td>`).join('')}</tr>`).join('')}</table>`);
+    w.document.close(); w.focus(); w.print();
+  };
+  run();
 }
 
 async function pageShifts() {
