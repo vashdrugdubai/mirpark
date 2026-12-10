@@ -275,9 +275,30 @@
 // Точная версия: обновление библиотеки не сломает кабинет без нашего ведома.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
 
-const SUPABASE_URL = 'https://owhjrnbzierkpyxhdjsj.supabase.co';
+// Посредник в России (api.mir-park.com): операторы режут прямой адрес *.supabase.co.
+// Если посредник молчит, а прямой отвечает — переключаемся на прямой (и обратно).
+const SUPABASE_DIRECT = 'https://owhjrnbzierkpyxhdjsj.supabase.co';
+const SUPABASE_PROXY = 'https://api.mir-park.com';
+const SUPABASE_URL = localStorage.getItem('mp_sb_direct') === '1' ? SUPABASE_DIRECT : SUPABASE_PROXY;
 const SUPABASE_KEY = 'sb_publishable_nHC5kUNFfkLow5oA6Cxh0w_eINqZYpg';
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+// storageKey задан явно: раньше supabase-js выводил его из адреса (sb-<ref>-auth-token),
+// через посредник вывел бы «sb-api-…» и все вошедшие вылетели бы.
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: 'sb-owhjrnbzierkpyxhdjsj-auth-token' } });
+(async () => {
+  const alive = async u => {
+    try {
+      const c = new AbortController(); setTimeout(() => c.abort(), 6000);
+      const r = await fetch(u + '/auth/v1/health', { headers: { apikey: SUPABASE_KEY }, signal: c.signal });
+      return r.ok;
+    } catch { return false; }
+  };
+  if (await alive(SUPABASE_URL)) {
+    if (SUPABASE_URL === SUPABASE_DIRECT && await alive(SUPABASE_PROXY)) localStorage.removeItem('mp_sb_direct');
+    return;
+  }
+  const other = SUPABASE_URL === SUPABASE_PROXY ? SUPABASE_DIRECT : SUPABASE_PROXY;
+  if (await alive(other)) { localStorage.setItem('mp_sb_direct', other === SUPABASE_DIRECT ? '1' : '0'); location.reload(); }
+})();
 
 // ═══ МЕЛОЧИ ════════════════════════════════════════════════════════
 const $ = (s, r = document) => r.querySelector(s);
