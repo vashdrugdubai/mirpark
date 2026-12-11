@@ -3332,7 +3332,21 @@ async function pageParks() {
         <button class="btn ghost" data-a="toggle">${p.is_active ? 'Отключить' : 'Включить'}</button>
         <button class="btn ghost" data-a="fgis">${FG[p.id] ? 'ФГИС: подключён ✓' : 'Подключить ФГИС'}</button>
         <button class="btn ghost" data-a="ownerpass">🔑 Новый пароль владельцу</button>
+        <button class="btn ghost" data-a="rename">Переименовать</button>
       </div>`);
+    // Название парка задаётся при создании; клиент может попросить другое.
+    $('[data-a="rename"]', card).onclick = async () => {
+      const t = await askText(`Переименовать «${p.name}»`, {
+        label: 'Название таксопарка', value: p.name, ph: 'Таксопарк Восток', ok: 'Переименовать',
+        hint: 'Так парк называется у директора, в кабинете владельца и у водителей в приложении.' });
+      if (t === null) return;
+      const name = t.trim();
+      if (name.length < 2) return toast('Укажите название');
+      if (name === p.name) return;
+      const { error } = await sb.rpc('director_rename_park', { p_park: p.id, p_name: name });
+      if (error) return toast(errMsg(error));
+      toast(`Теперь «${name}»`); pageParks();
+    };
     // Владелец потерял пароль (или временный не дошёл): директор выдаёт новый временный.
     $('[data-a="ownerpass"]', card).onclick = async e => {
       const btn = e.currentTarget;
