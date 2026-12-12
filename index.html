@@ -402,6 +402,18 @@ function askText(title, { label = '', value = '', ph = '', hint = '', ok = 'Со
   });
 }
 
+/// Окно с выбором из кнопок вместо confirm(). Возвращает значение кнопки или null (отмена).
+function askChoice(title, text, buttons) {
+  return new Promise(res => {
+    const m = modal(title, `<p class="muted" style="margin:0 0 16px">${text}</p>
+      <div class="actions">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-v="${i}">${esc(b.label)}</button>`).join('')}</div>`);
+    let done = false;
+    const fin = val => { if (done) return; done = true; closeModal(); res(val); };
+    $$('[data-v]', m).forEach(b => { b.onclick = () => fin(buttons[+b.dataset.v].v); });
+    m.parentElement.onclick = e => { if (e.target === m.parentElement) fin(null); };
+  });
+}
+
 /// Новый пароль сотрудника/водителя: показать и дать скопировать, чтобы передать человеку.
 function showNewPass(who, phone, pass, title = 'Пароль изменён') {
   const m = modal(title, `
@@ -868,6 +880,12 @@ function pagedTable(box, cols, rows, render, empty = 'Ничего не найд
 }
 /// Карандаш у машины: открыть её правку, после «Сохранить» / «Отмена» вернуться туда, откуда пришли.
 let CAR_BACK = null;
+/// Машины водителя: одна машина может быть у нескольких водителей (посменно), у водителя — одна машина.
+const carsOf = uid => CARS.filter(c => (c.driver_ids || []).includes(uid) || c.user_id === uid);
+const carOf = uid => carsOf(uid)[0] || null;
+/// Имена других водителей машины (кроме uid).
+const othersOf = (c, uid) => (c.driver_ids || []).filter(u => u !== uid)
+  .map(u => { const d = DRIVERS.find(x => x.id === u); return d ? (d.full_name || phoneFmt(d.phone)) : 'другой водитель'; });
 const carPen = (carId, title = 'Изменить машину') => carId
   ? `<a class="btn ghost sm" href="#/vehicles/${carId}" data-carback="1" title="${title}" style="padding:2px 8px;margin-left:6px">✏️</a>` : '';
 document.addEventListener('click', e => { if (e.target.closest('[data-carback]')) CAR_BACK = location.hash; }, true);
@@ -1008,7 +1026,7 @@ async function pageDrivers(filter = '') {
         <td><b>${esc(d.full_name || 'Без имени')}</b>${MISS.has(d.id) ? `<div style="color:var(--red);font-size:12px;max-width:340px">⚠️ нет: ${esc(MISS.get(d.id).join(', '))}</div>` : ''}${SIGN ? (SIGN.has(d.id) ? '<div style="color:var(--green);font-size:12px">✍️ подпись есть</div>' : '<div class="muted" style="font-size:12px">✍️ ещё не расписался</div>') : ''}</td>
         <td>${phoneFmt(d.phone)}</td>
         <td>${esc(d.org_name || '—')}</td>
-        <td style="white-space:nowrap">${esc(d.plate || '—')}${carPen(CARS.find(c => c.user_id === d.id)?.id)}</td>
+        <td style="white-space:nowrap">${esc(d.plate || '—')}${carPen(carOf(d.id)?.id)}</td>
         <td style="font-weight:700;color:${d.balance_kopecks > 0 ? 'var(--green)' : 'var(--red)'}">${rub(d.balance_kopecks)}</td>
         <td>${d.med_required === false ? '<span class="pill">не нужен</span>' : '<span class="pill ok">обязателен</span>'}</td>
         <td><span class="pill ${d.is_blocked ? 'no' : 'ok'}">${d.is_blocked ? 'заблокирован' : 'активен'}</span></td>
@@ -1049,7 +1067,7 @@ async function pageDriver(id) {
   await Promise.all([loadOrgs(), loadCars()]);
   const p = await db(sb.from('profiles').select('*').eq('id', id).maybeSingle());
   if (!p) throw new Error('Водитель не найден');
-  const car = CARS.find(c => c.user_id === id);
+  const car = carOf(id);
   const org = ORGS.find(o => o.id === p.organization_id);
   const kv = rows => `<dl class="kv">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val || '—'}</dd>`).join('')}</dl>`;
   // Подпись водителя из приложения: undefined — на сервере ещё нет таблицы, строку не показываем.
@@ -1066,7 +1084,7 @@ async function pageDriver(id) {
     <div class="info">
       <div class="card"><h3>Основная информация</h3>${kv([
         ['Организация', org ? `<a href="#/orgs/${org.id}" style="color:var(--gold-ink)">${esc(orgName(org))}</a>` : ''],
-        ['Автомобиль', car ? `<a href="#/vehicles/${car.id}" data-carback="1" style="color:var(--gold-ink)">${esc([car.brand_model, car.plate].filter(Boolean).join(' · '))}</a>${carPen(car.id)}` : ''],
+        ['Автомобиль', car ? `<a href="#/vehicles/${car.id}" data-carback="1" style="color:var(--gold-ink)">${esc([car.brand_model, car.plate].filter(Boolean).join(' · '))}</a>${carPen(car.id)}${othersOf(car, id).length ? `<div class="muted" style="font-size:13px">посменно с: ${esc(othersOf(car, id).join(', '))}</div>` : ''}` : ''],
         ['Табельный номер', esc(p.tabel_number)],
         ['Идентификатор', esc(p.driver_ext_id)],
         ['Дата рождения', esc(p.birth_date)],
@@ -1255,7 +1273,7 @@ async function pageDriverForm(id) {
     p = await db(sb.from('profiles').select('*').eq('id', id).maybeSingle());
     if (!p) throw new Error('Водитель не найден');
   }
-  const myCar = id ? CARS.find(c => c.user_id === id) : null;
+  const myCar = id ? carOf(id) : null;
   // Категории ВУ в форме не показываем: для такси нужна B. Другие подставит проверка ВУ в ГИБДД.
   let licClass = p.license_class || 'B';
   const v = $('#view');
@@ -1295,9 +1313,9 @@ async function pageDriverForm(id) {
         <div><label>Организация *</label><select data-f="organization_id" id="f-org">${orgOptions(p.organization_id || '')}</select></div>
         <div><label>Автомобиль *</label><select id="f-car">
           <option value="">— без машины —</option>
-          ${CARS.map(c => `<option value="${c.id}" ${myCar?.id === c.id ? 'selected' : ''}>${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}${c.user_id && c.user_id !== id ? ' — у ' + esc(c.driver_name || 'другого') : ''}</option>`).join('')}
+          ${CARS.map(c => `<option value="${c.id}" ${myCar?.id === c.id ? 'selected' : ''}>${esc([c.plate, c.brand_model].filter(Boolean).join(' · '))}${othersOf(c, id).length ? ' — у ' + esc(othersOf(c, id).join(', ')) : ''}</option>`).join('')}
           <option value="__new">➕ Добавить автомобиль…</option>
-        </select><div class="hint">Выберите из гаража или заведите новую — она закрепится за водителем.</div>
+        </select><div class="hint">Выберите из гаража или заведите новую — она закрепится за водителем. Одна машина может быть у двух водителей посменно.</div>
         <a class="btn ghost sm ${myCar ? '' : 'hide'}" id="f-car-edit" href="#/vehicles/${myCar?.id || ''}" data-carback="1" style="margin-top:8px">✏️ Изменить данные машины</a>
         <div class="hint ${myCar ? '' : 'hide'}" id="f-car-edit-hint">Разрешение, ОСГОП, ОСАГО, диагн. карта. Несохранённые правки водителя сначала сохраните.</div></div>
         ${newOrgBlock('no')}
@@ -1432,8 +1450,14 @@ async function pageDriverForm(id) {
       if (nc.permit_number) f.permit_number = nc.permit_number;
       if (nc.osgop) f.osgop = nc.osgop;
     }
-    if (car && car.user_id && car.user_id !== id &&
-        !confirm(`Машина ${car.plate} закреплена за ${car.driver_name || 'другим водителем'}. Перезакрепить?`)) return;
+    // Машина уже у другого водителя: добавить этого вторым (посменно) или забрать машину.
+    let carMode = 'add';
+    if (car && othersOf(car, id).length) {
+      carMode = await askChoice(`Машина ${car.plate} уже у ${othersOf(car, id).join(', ')}`,
+        'Ездят посменно? Добавьте второго водителя — машина останется у обоих, а лист выпустит тот, у кого нет открытой смены на ней.',
+        [{ v: 'add', label: 'Добавить вторым водителем' }, { v: 'take', label: 'Перезакрепить на этого', cls: 'ghost' }]);
+      if (!carMode) return;
+    }
     // Данные машины для путевого листа (приложение берёт их из профиля).
     if (car) { if (car.osgop) f.osgop = car.osgop; if (car.permit_number) f.permit_number = car.permit_number; }
     $('#save').disabled = true;
@@ -1453,9 +1477,9 @@ async function pageDriverForm(id) {
       if (isNewCar) {
         carId = (await db(sb.from('vehicles').insert({ ...nc, park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single())).id;
       }
-      // закрепление машины: у этого водителя — только выбранная
-      await db(sb.from('vehicles').update({ user_id: null }).eq('user_id', uid).neq('id', carId || NOUUID));
-      if (carId) await db(sb.from('vehicles').update({ user_id: uid }).eq('id', carId));
+      // закрепление машины: у этого водителя — только выбранная; у машины водителей может быть несколько
+      if (carId) await db(sb.rpc('admin_assign_vehicle', { p_vehicle: carId, p_user: uid, p_mode: carMode }));
+      else if (id) await db(sb.rpc('admin_unassign_vehicle', { p_user: uid }));
       toast(id ? 'Сохранено' : 'Водитель создан');
       location.hash = '#/drivers/' + uid;
       // новый водитель: сразу показать логин и пароль, чтобы передать ему
@@ -1766,6 +1790,7 @@ async function pageCarForm(id) {
       <div class="card"><h3>Закрепление</h3><div class="grid2">
         ${fSel('user_id', 'Водитель', [['', '— свободна —'], ['__new', '➕ Новый водитель…'], ...DRIVERS.map(d => [d.id, (d.full_name || phoneFmt(d.phone)) + (d.plate && plateKey(d.plate) !== plateKey(c.plate) ? ` (сейчас ${d.plate})` : '')])], c.user_id || '')}
         ${fTxt('note', 'Примечание', c.note, { cls: '', rows: 2 })}
+        ${id ? `<div class="full" id="co-drv"></div>` : ''}
         <div class="full hide" id="new-drv"><div class="note" style="margin-bottom:10px">Водитель появится в списке и сразу получит эту машину.</div>
           <div class="grid2">
             <div><label>ФИО *</label><input id="nd-name" placeholder="Иванов Иван Иванович" autocomplete="off"></div>
@@ -1805,6 +1830,32 @@ async function pageCarForm(id) {
   };
   drawFgis();
   const drvSel = $('[data-f="user_id"]', v);
+  // Вторые водители (посменно): добавить / убрать — сразу, без «Сохранить».
+  const drawCo = () => {
+    const box = $('#co-drv'); if (!box) return;
+    const cur = CARS.find(x => x.id === id) || c;
+    const others = (cur.driver_ids || []).filter(u => u !== (cur.user_id || drvSel.value));
+    const name = u => { const d = DRIVERS.find(x => x.id === u); return d ? (d.full_name || phoneFmt(d.phone)) : 'водитель'; };
+    const free = DRIVERS.filter(d => !(cur.driver_ids || []).includes(d.id));
+    box.innerHTML = `<label>Ездят посменно на этой машине</label>
+      <div class="row wrap" style="gap:8px;align-items:center">
+        ${others.length ? others.map(u => `<span class="pill">${esc(name(u))} <button type="button" class="btn ghost sm" data-rm="${u}" title="Снять с машины" style="padding:0 6px;margin-left:4px">✕</button></span>`).join('') : '<span class="muted">пока только основной водитель</span>'}
+        <select id="co-add" style="max-width:260px"><option value="">+ добавить второго водителя…</option>${free.map(d => `<option value="${d.id}">${esc(name(d.id))}${d.plate ? ` (сейчас ${esc(d.plate)})` : ''}</option>`).join('')}</select>
+      </div><div class="hint">Второй водитель увидит машину в приложении (версия 1.3.7 и новее). Выпустить лист может тот, у кого на этой машине нет открытой смены.</div>`;
+    $$('[data-rm]', box).forEach(b => { b.onclick = async () => {
+      if (!confirm(`Снять ${name(b.dataset.rm)} с машины ${cur.plate}?`)) return;
+      try { await db(sb.rpc('admin_unassign_vehicle', { p_user: b.dataset.rm, p_vehicle: id })); await loadCars(); drawCo(); toast('Снят с машины'); }
+      catch (e) { toast(errMsg(e)); }
+    }; });
+    $('#co-add', box).onchange = async e => {
+      const u = e.target.value; if (!u) return;
+      const d = DRIVERS.find(x => x.id === u);
+      if (d?.plate && plateKey(d.plate) !== plateKey(cur.plate) && !confirm(`${name(u)} сейчас на ${d.plate}. Пересадить на ${cur.plate}?`)) { e.target.value = ''; return; }
+      try { await db(sb.rpc('admin_assign_vehicle', { p_vehicle: id, p_user: u, p_mode: 'add' })); await Promise.all([loadCars(), loadDrivers()]); drawCo(); toast('Добавлен вторым водителем'); }
+      catch (err) { toast(errMsg(err)); e.target.value = ''; }
+    };
+  };
+  drawCo();
   searchSel(drvSel, id => { const d = DRIVERS.find(x => x.id === id); return d ? [d.full_name, d.phone, d.plate].join(' ') : ''; }, 'ФИО, телефон или госномер водителя');
   searchSel($('#nd-org'), orgKey, 'ИНН или название организации');
   drvSel.onchange = () => $('#new-drv').classList.toggle('hide', drvSel.value !== '__new');
@@ -1935,10 +1986,14 @@ async function pageCarForm(id) {
         ndUid = ndUid || (await callApi({ action: 'create_driver', phone: nd.phone, password: nd.pass, profile, park_id: MY.park_id })).id;
         f.user_id = ndUid;
       }
-      // у водителя одна машина: остальные снимаем с него
-      if (f.user_id) await db(sb.from('vehicles').update({ user_id: null }).eq('user_id', f.user_id).neq('id', id || NOUUID));
+      // водителя закрепляем отдельно: у машины их может быть несколько, у водителя — одна машина
+      const drv = f.user_id; delete f.user_id;
+      let carId = id;
       if (id) await db(sb.from('vehicles').update(f).eq('id', id));
-      else await db(sb.from('vehicles').insert({ ...f, park_id: MY.park_id }));
+      else carId = (await db(sb.from('vehicles').insert({ ...f, park_id: MY.park_id }).select('id').single())).id;
+      if (drv && drv !== c.user_id) await db(sb.rpc('admin_assign_vehicle', { p_vehicle: carId, p_user: drv, p_mode: 'main' }));
+      else if (!drv && c.user_id) await db(sb.rpc('admin_unassign_vehicle', { p_user: c.user_id, p_vehicle: carId }));
+      f.user_id = drv;
       // ОСГОП и разрешение приложение берёт из профиля водителя
       if (f.user_id && (f.osgop || f.permit_number)) {
         const upd = {}; if (f.osgop) upd.osgop = f.osgop; if (f.permit_number) upd.permit_number = f.permit_number;
@@ -2819,7 +2874,7 @@ async function pageImport() {
         else if (r.password && r.password.length < 6) r._err = 'пароль короче 6 символов';
         else if (!car) r._err = 'машины нет в гараже — сначала загрузите машины';
         else if (cp.length) r._err = `у машины ${car.plate}: ${cp.join(', ')}`;
-        else if (car.user_id) r._err = `машина уже закреплена за: ${car.driver_name || 'другой водитель'}`;
+        else if (car.user_id) r._err = `машина уже закреплена за: ${car.driver_name || 'другой водитель'} (второго водителя добавьте в карточке водителя)`;
         else if (seen.has('car:' + car.id)) r._err = 'эта машина уже у другого водителя в файле';
         else if (!org) r._err = 'организация с таким ИНН не найдена — сначала заведите её';
         else if (op.length) r._err = `у организации: ${op.join(', ')}`;
