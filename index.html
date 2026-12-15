@@ -2231,7 +2231,11 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
     const sz = await imgSize(e.stamp_url);
     return sz ? { url: e.stamp_url, wide: sz[1] > 0 && sz[0] / sz[1] >= 1.6 } : null;
   };
-  const [stM, stT] = await Promise.all([stampOf(s.medic_name, medAt), stampOf(s.controller_name, techAt)]);
+  // печати после смены — те же, только при отметке водителя после смены
+  const [stM, stT, stM2, stT2] = await Promise.all([
+    stampOf(s.medic_name, medAt), stampOf(s.controller_name, techAt),
+    stampOf(s.medic_name, s.post_med_at), stampOf(s.controller_name, s.post_tech_at),
+  ]);
 
   const q = window.qrcode(0, 'M'); q.addData(qrData); q.make();
   const qrSvg = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
@@ -2240,19 +2244,25 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   const c = (f, text, o = {}) => `<div class="c${o.b ? ' b' : ''}${o.ctr ? ' ctr' : ''}" style="flex:${f};${o.fs ? 'font-size:' + o.fs + 'pt;' : ''}${o.h ? 'height:' + o.h + 'pt;' : ''}">${text}</div>`;
   const r = (...cells) => `<div class="r">${cells.join('')}</div>`;
 
-  const checkRow = (title, sub, at, role, person, stamp) => {
+  // строка осмотра: название, дата, время, рамка «Отметка о прохождении» с ФИО и печатью;
+  // h — высота строки (до смены 74pt, после смены компактнее)
+  const checkRow = (title, sub, at, role, person, stamp, h = 74) => {
+    const compact = h < 74, fsL = compact ? 5.8 : 6.2, stSz = compact ? h - 18 : h - 12;
     const lines = [person && `${role}: ${v(person)}`, sub && v(sub)].filter(Boolean).join('<br>');
     const box = stamp?.wide
-      ? `<div class="c ctr" style="flex:4;height:74pt;padding:2pt"><img src="${v(stamp.url)}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`
-      : `<div class="c" style="flex:4;height:74pt;padding:4pt"><div class="mark">
-          <div style="flex:1"><div style="font-size:5.4pt;color:#1e4fa3">Отметка о прохождении</div><div style="font-size:6.2pt;line-height:1.2;margin-top:1pt">${lines}</div></div>
-          ${stamp ? `<img src="${v(stamp.url)}" style="width:62pt;height:62pt;object-fit:contain;margin-left:2pt">` : ''}</div></div>`;
-    return r(c(5, title, { fs: 6.8, h: 74 }), c(2, dd(at), { ctr: 1, h: 74 }), c(2, tt(at), { ctr: 1, h: 74 })) .replace(/<\/div>$/, box + '</div>');
+      ? `<div class="c ctr" style="flex:${compact ? 5 : 4};height:${h}pt;padding:2pt"><img src="${v(stamp.url)}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`
+      : `<div class="c" style="flex:${compact ? 5 : 4};height:${h}pt;padding:4pt"><div class="mark">
+          <div style="flex:1"><div style="font-size:5.4pt;color:#1e4fa3">Отметка о прохождении</div><div style="font-size:${fsL}pt;line-height:1.2;margin-top:1pt">${lines}</div></div>
+          ${stamp ? `<img src="${v(stamp.url)}" style="width:${stSz}pt;height:${stSz}pt;object-fit:contain;margin-left:2pt">` : ''}</div></div>`;
+    return r(c(compact ? 4 : 5, title, { fs: 6.8, h }), c(2, dd(at), { ctr: 1, h }), c(2, tt(at), { ctr: 1, h })) .replace(/<\/div>$/, box + '</div>');
   };
   const medSub = [s.med_org_name && 'Мед. организация ' + s.med_org_name, s.med_license && 'Номер лицензии ' + s.med_license].filter(Boolean).join('\n');
   const dip = s.controller_diploma || '';
   const techSub = !dip || dip.toLowerCase().startsWith('диплом') ? dip : 'Диплом № ' + dip;
   const startShift = techAt || w.start_at;
+  // послесменный осмотр — как предсменный (приказ Минздрава № 266н, п. 25: ФИО медработника
+  // и медорганизация), строки ниже: 58pt
+  const postH = 58;
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист ${v(series)} № ${v(number)}</title>
 <style>
@@ -2322,13 +2332,13 @@ ${r(c(1, 'ПЕРЕРЫВ НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ПЕРЕРЫВ
 ${r(c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }))}
 <div class="r">
   <div style="flex:9;display:flex;flex-direction:column">
-    ${r(c(1, 'ПРОШЕЛ ПОСЛЕСМЕННЫЙ МЕДИЦИНСКИЙ ОСМОТР', { fs: 6.8, h: 26 }))}
-    ${r(c(1, 'ПРОШЕЛ ПОСЛЕСМЕННЫЙ ТЕХНИЧЕСКИЙ ОСМОТР', { fs: 6.8, h: 26 }))}
-    ${r(c(5, 'Возвращение на парковку', { fs: 7, h: 20 }), c(2, '', { h: 20 }), c(2, '', { h: 20 }))}
+    ${checkRow('ПРОШЕЛ ПОСЛЕСМЕННЫЙ МЕДИЦИНСКИЙ ОСМОТР', s.med_org_name ? 'Мед. организация ' + s.med_org_name : '', s.post_med_at, 'Мед. работник', s.medic_name, stM2, postH)}
+    ${checkRow('ПРОШЕЛ ПОСЛЕСМЕННЫЙ ТЕХНИЧЕСКИЙ ОСМОТР', techSub, s.post_tech_at, 'Контролёр', s.controller_name, stT2, postH)}
+    ${r(c(5, 'Возвращение на парковку', { fs: 7, h: 20 }), c(2, dd(s.returned_at), { ctr: 1, h: 20 }), c(2, tt(s.returned_at), { ctr: 1, h: 20 }))}
     ${r(c(5, 'Окончание смены', { fs: 7, h: 20 }), c(2, dd(w.closed_at), { ctr: 1, h: 20 }), c(2, tt(w.closed_at), { ctr: 1, h: 20 }))}
     ${r(c(5, 'Показание одометра, км', { fs: 7, h: 20 }), c(4, v(w.odometer_end ?? ''), { b: 1, ctr: 1, h: 20 }))}
   </div>
-  <div class="c ctr" style="flex:4;height:112pt;flex-direction:column;padding:6pt">
+  <div class="c ctr" style="flex:4;height:${postH * 2 + 60}pt;flex-direction:column;padding:6pt">
     <div style="width:90pt;height:90pt">${qrSvg}</div>
     <div style="font-size:6.5pt;margin-top:3pt">${v(series)} № ${v(number)}</div>
   </div>
