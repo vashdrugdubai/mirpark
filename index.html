@@ -2041,6 +2041,11 @@ async function pageCarForm(id) {
 
 /// Статус записи ФГИС цветом: действует — зелёный, остальное — красный.
 const fgisPill = s => s ? `<span class="pill ${/действ/i.test(s) ? 'ok' : 'no'}">${esc(s)}</span>` : '';
+/// Из нескольких записей реестра берём действующую, а среди равных — самую новую.
+const fgisPick = rows => {
+  const ts = r => { const m = String(r.date || '').match(/(\d{2})\.(\d{2})\.(\d{4})/); return m ? +`${m[3]}${m[2]}${m[1]}` : 0; };
+  return [...(rows || [])].sort((a, b) => (/действ/i.test(b.status) - /действ/i.test(a.status)) || ts(b) - ts(a))[0] || null;
+};
 
 /// Карточка данных ФГИС «Такси»: запись реестра, перевозчики, QR.
 function fgisCard(r, at) {
@@ -3137,8 +3142,34 @@ async function pageCards() {
     <div class="minis" style="margin:0 0 14px">
       <div class="mini"><b>${withQr.length}</b><span>с карточкой</span></div>
       <div class="mini"><b>${unchecked.length}</b><span>ещё не пробиты в ФГИС</span></div>
-      <div class="mini"><b style="color:${bad.length ? 'var(--red)' : 'inherit'}">${bad.length}</b><span>запись в реестре не действует</span></div>
-    </div><div id="list"></div>`;
+      <div class="mini"><b style="color:${bad.length ? 'var(--red)' : 'inherit'}">${bad.length}</b><span>нет в реестре или запись не действует</span></div>
+    </div>
+    ${MY.has_fgis && unchecked.length ? `<div class="row wrap" style="margin:0 0 14px;gap:10px">
+      <button class="btn" id="fgis-all">🔎 Пробить все непроверенные (${unchecked.length} шт · ≈${Math.ceil(unchecked.length * 0.4)} ₽)</button>
+      <span class="hint" style="margin:0">Каждая машина — платный запрос (~0,4 ₽). Проверенные заново не пробиваются.</span></div>` : ''}
+    <div id="list"></div>`;
+  const all = $('#fgis-all');
+  if (all) all.onclick = async () => {
+    if (!confirm(`Пробить в ФГИС ${unchecked.length} машин? Это около ${Math.ceil(unchecked.length * 0.4)} ₽ с баланса api-cloud.`)) return;
+    all.disabled = true;
+    let done = 0, found = 0, none = 0, fail = 0;
+    const queue = [...unchecked];
+    const work = async () => {
+      for (let c; (c = queue.shift());) {
+        try {
+          const res = await callApi({ action: 'fgis_lookup', plate: c.plate });
+          const row = res.found ? fgisPick(res.rows) : { status: 'нет в реестре', gos_number: res.plate };
+          const { error } = await sb.from('vehicles').update({ fgis_data: row, fgis_checked_at: new Date().toISOString() }).eq('id', c.id);
+          if (error) throw error;
+          res.found ? found++ : none++;
+        } catch (_) { fail++; }
+        all.textContent = `Пробиваю… ${++done} из ${unchecked.length}`;
+      }
+    };
+    await Promise.all([work(), work(), work()]);
+    toast(`Готово: найдено ${found}, нет в реестре ${none}${fail ? `, ошибок ${fail} — их можно пробить ещё раз` : ''}`);
+    pageCards();
+  };
   pagedTable($('#list'), ['Госномер', 'Машина', 'Водитель', 'Номер в реестре', 'Статус ФГИС', 'Перевозчик', 'Проверено', 'Карточка'], cars, c => {
     const f = c.fgis_data, d = drv(c.user_id);
     return el('tr', null, `<td><b>${esc(c.plate)}</b></td><td>${esc(c.brand_model || '—')}</td><td>${esc(d?.full_name || '—')}</td>
