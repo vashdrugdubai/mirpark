@@ -395,6 +395,29 @@ function modal(title, html) {
 }
 function closeModal() { $('#modal-root').innerHTML = ''; }
 
+/// Соглашение о поручении обработки ПДн (оферта): владелец парка принимает один раз на каждую редакцию.
+const DPA_VERSION = '2026-12-20';
+async function askDpa() {
+  if (ME.role !== 'admin' || !MY.park_id) return;
+  const { data: ok, error } = await sb.rpc('dpa_accepted', { p_version: DPA_VERSION });
+  if (error || ok) return;
+  const m = modal('Соглашение об обработке данных', `
+    <p style="margin:0 0 12px;color:var(--soft)">МирПарк хранит данные ваших водителей по вашему поручению. Закон (152-ФЗ, ч. 3 ст. 6) требует оформить это соглашением между парком и ООО «Регион 07».</p>
+    <p style="margin:0 0 14px"><a href="soglashenie.html" target="_blank" rel="noopener" style="color:var(--gold-ink);font-weight:600">Читать соглашение ↗</a></p>
+    <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="dpa-ok" style="width:auto;margin-top:3px">
+      <span>Я владелец парка «${esc(MY.park_name || '')}», прочитал соглашение и принимаю его от имени парка</span></label>
+    <div class="actions" style="margin-top:16px"><button class="btn" id="dpa-yes" disabled>Принимаю</button><button class="btn ghost" id="dpa-later">Позже</button></div>`);
+  m.parentElement.onclick = null;
+  $('#dpa-ok').onchange = e => { $('#dpa-yes').disabled = !e.target.checked; };
+  $('#dpa-later').onclick = closeModal;
+  $('#dpa-yes').onclick = async () => {
+    busy($('#dpa-yes'), true);
+    const { error: e2 } = await sb.rpc('accept_dpa', { p_version: DPA_VERSION, p_ua: navigator.userAgent });
+    if (e2) { busy($('#dpa-yes'), false); return toast(errMsg(e2)); }
+    closeModal(); toast('Соглашение принято. Спасибо!');
+  };
+}
+
 /// Кнопка «занята»: блокируем и пишем, что происходит; busy(b, false) — вернуть как было.
 function busy(b, on, text = 'Подождите…') {
   if (!b) return;
@@ -645,6 +668,7 @@ async function start() {
   }
   buildMenu();
   startBell();
+  askDpa();
 
   if (isDirOutside()) {
     if (!location.hash.startsWith('#/parks')) location.hash = '#/parks';
