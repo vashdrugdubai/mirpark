@@ -2248,7 +2248,10 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   // h — высота строки (до смены 74pt, после смены компактнее)
   const checkRow = (title, sub, at, role, person, stamp, h = 74) => {
     const compact = h < 74, fsL = compact ? 5.8 : 6.2, stSz = compact ? h - 18 : h - 12;
-    const lines = [person && `${role}: ${v(person)}`, sub && v(sub)].filter(Boolean).join('<br>');
+    // ФИО и организация — только после отметки (есть время), иначе открытая смена
+    // выглядит так, будто послесменный осмотр уже пройден
+    if (!at) stamp = null;
+    const lines = at ? [person && `${role}: ${v(person)}`, sub && v(sub)].filter(Boolean).join('<br>') : '';
     const box = stamp?.wide
       ? `<div class="c ctr" style="flex:${compact ? 5 : 4};height:${h}pt;padding:2pt"><img src="${v(stamp.url)}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`
       : `<div class="c" style="flex:${compact ? 5 : 4};height:${h}pt;padding:4pt"><div class="mark">
