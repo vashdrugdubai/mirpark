@@ -2095,7 +2095,7 @@ function fgisCard(r, at) {
     ${carriers.length ? `<div class="tbl"><table><thead><tr><th>Перевозчик</th><th>ИНН / ОГРН</th><th>№ разрешения</th><th>Действует с</th><th>Статус</th></tr></thead><tbody>
       ${carriers.map(c => `<tr><td><b>${esc(c.name || '—')}</b><div class="muted" style="font-size:12px">${esc(c.type)}</div></td>
         <td>${esc([c.inn, c.ogrn].filter(Boolean).join(' / ') || '—')}</td><td>${esc(c.number || '—')}</td>
-        <td>${esc(c.start || '—')}</td><td>${fgisPill(c.status)}${c.removed ? `<div class="hint">снят ${esc(c.removed)}</div>` : ''}</td></tr>`).join('')}
+        <td>${esc(c.start || '—')}</td><td>${fgisPill(c.status)}${/\d/.test(c.removed || '') ? `<div class="hint">снят ${esc(c.removed)}</div>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : ''}
     ${r.qr_url ? `<div style="margin-top:12px"><a class="btn ghost sm" href="${esc(r.qr_url)}" target="_blank" rel="noopener">Карточка с QR-кодом (PDF ФГИС)</a></div>` : ''}
   </div>`;
