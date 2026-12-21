@@ -2071,6 +2071,16 @@ const fgisPick = rows => {
   return [...(rows || [])].sort((a, b) => (/действ/i.test(b.status) - /действ/i.test(a.status)) || ts(b) - ts(a))[0] || null;
 };
 
+/// Кто выдал разрешение. ФГИС (api-cloud) отдаёт только регион, поэтому орган
+/// берём из справочника «регион → уполномоченный орган субъекта РФ» (580-ФЗ).
+/// Региона нет в справочнике — строку не показываем, ничего не выдумываем.
+const FGIS_ISSUERS = [
+  [/москва/i, 'Департамент транспорта и развития дорожно-транспортной инфраструктуры города Москвы'],
+  [/московск/i, 'Министерство транспорта и дорожной инфраструктуры Московской области'],
+  [/красноярск/i, 'Министерство транспорта Красноярского края'],
+];
+const fgisIssuer = region => (FGIS_ISSUERS.find(([re]) => re.test(String(region || ''))) || [])[1] || '';
+
 /// Карточка данных ФГИС «Такси»: запись реестра, перевозчики, QR.
 function fgisCard(r, at) {
   const kv = rows => `<dl class="kv">${rows.filter(([, val]) => val).map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>`;
@@ -2079,7 +2089,7 @@ function fgisCard(r, at) {
       <h3 style="margin:0">Данные ФГИС «Такси»</h3>${fgisPill(r.status)}<div class="sp"></div>
       <span class="hint" style="margin:0">проверено ${at ? dt(at) : '—'}</span></div>
     <div class="info" style="margin-bottom:${carriers.length ? 14 : 0}px">
-      ${kv([['Номер в реестре', esc(r.number)], ['Дата записи', esc(r.date)], ['Регион', esc(r.region)], ['Госномер', esc(r.gos_number)]])}
+      ${kv([['Номер в реестре', esc(r.number)], ['Дата записи', esc(r.date)], ['Выдано', esc(fgisIssuer(r.region))], ['Регион', esc(r.region)], ['Госномер', esc(r.gos_number)]])}
       ${kv([['Марка / модель', esc([r.marka, r.model].filter(Boolean).join(' '))], ['VIN', esc(r.vin)], ['Год', esc(r.year)], ['Цвет', esc(r.color)]])}
     </div>
     ${carriers.length ? `<div class="tbl"><table><thead><tr><th>Перевозчик</th><th>ИНН / ОГРН</th><th>№ разрешения</th><th>Действует с</th><th>Статус</th></tr></thead><tbody>
