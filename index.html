@@ -1914,34 +1914,52 @@ async function pageCarForm(id) {
   }
   let ndUid = null;
   const setF = (name, val) => { const n = $(`[data-f="${name}"]`, v); if (n && val) n.value = val; };
-  // fill = true: подставить марку, VIN, год, цвет, разрешение; false: обновить только статус и QR
-  let fillMode = true;
+  // fill = true: подставить марку, VIN, год, цвет, номер записи ТС; false: проверить статус и QR,
+  // а если номер в карточке устарел — предложить замену.
   const applyRow = r => {
-    if (fillMode) {
-      setF('brand_model', [r.marka, r.model].filter(Boolean).join(' '));
-      setF('vin', r.vin); setF('year', String(r.year || '')); setF('color', r.color);
-      setF('permit_number', r.number);
-    }
+    setF('brand_model', [r.marka, r.model].filter(Boolean).join(' '));
+    setF('vin', r.vin); setF('year', String(r.year || '')); setF('color', r.color);
+    setF('permit_number', r.number);
     FG = r; FG_AT = new Date().toISOString(); fgNew = true;
     drawFgis();
-    toast(fillMode ? 'Данные из ФГИС подставлены. Тип кузова допишите из СТС, затем «Сохранить».'
-      : `Статус в ФГИС: ${r.status || 'неизвестен'}. Нажмите «Сохранить», чтобы запомнить.`);
+    toast('Данные из ФГИС подставлены. Тип кузова допишите из СТС, затем «Сохранить».');
+  };
+  const checkRow = r => {
+    FG = r; FG_AT = new Date().toISOString(); fgNew = true;
+    drawFgis();
+    const cur = $('[data-f="permit_number"]', v).value.trim();
+    if (!id || !permitStale(cur, r)) return toast(`Статус в ФГИС: ${r.status || 'неизвестен'}. Нажмите «Сохранить», чтобы запомнить.`);
+    const ids = carDriverIds(carNow());
+    const m = modal('Номер записи устарел', `<p style="margin:0 0 10px">В карточке машины: <b>${esc(cur || 'пусто')}</b>.<br>
+        Действующая запись ФГИС: <b>${esc(r.number)}</b> · ${esc(r.region)} · от ${esc(r.date)}.</p>
+      <p class="muted" style="margin:0 0 14px">Заменить номер? Обновятся машина и профили её водителей (${ids.length}). В новые путевые листы пойдёт ${esc(r.number)}.</p>
+      <div class="actions"><button class="btn ghost" id="pr-no">Не менять</button><button class="btn" id="pr-yes">Заменить</button></div>`);
+    $('#pr-no', m).onclick = () => { closeModal(); toast('Номер не меняли. Статус и QR сохранятся по «Сохранить».'); };
+    $('#pr-yes', m).onclick = async () => {
+      $('#pr-yes', m).disabled = true;
+      try {
+        const n = await fgisApply(id, r);
+        setF('permit_number', r.number); fgNew = false;
+        closeModal(); toast(`Номер заменён на ${r.number}: машина и водители (${n}) обновлены`);
+      } catch (e) { $('#pr-yes', m).disabled = false; toast(errMsg(e)); }
+    };
+  };
+  const carNow = () => {
+    const cur = CARS.find(x => x.id === id) || c, sel = drvSel.value;
+    return { ...cur, user_id: sel && sel !== '__new' ? sel : cur.user_id };
   };
   const fgisLookup = async (b, fill) => {
     const plate = $('#plate').value.trim();
     if (!plate) return toast('Введите госномер');
-    fillMode = fill;
     const t = b.textContent; b.disabled = true; b.textContent = 'Ищу в ФГИС…';
     try {
       const res = await callApi({ action: 'fgis_lookup', plate });
       if (!res.found) toast(`Машины ${res.plate} нет в реестре ФГИС «Такси»`);
-      else if (res.rows.length === 1) applyRow(res.rows[0]);
       else {
-        // несколько записей (например, старая аннулирована) — выбирает человек
-        const m = modal('В реестре несколько записей', `<p class="muted" style="margin:0 0 12px">Выберите действующую.</p>
-          <div style="display:grid;gap:8px">${res.rows.map((r, i) => `<button class="btn ghost" data-i="${i}" style="justify-content:space-between">
-            <span>${esc([r.marka, r.model].join(' '))} · № ${esc(r.number)} · ${esc(r.region)}</span>${fgisPill(r.status)}</button>`).join('')}</div>`);
-        $$('[data-i]', m).forEach(x => x.onclick = () => { closeModal(); applyRow(res.rows[+x.dataset.i]); });
+        const inns = carInns(carNow()), use = fill ? applyRow : checkRow;
+        const { row, why } = fgisMatch(res.rows, inns);
+        if (row) use(row);
+        else fgisChooser(res.plate, res.rows, inns, why, use);
       }
     } catch (e) { toast(errMsg(e)); }
     b.disabled = false; b.textContent = t;
@@ -2039,10 +2057,11 @@ async function pageCarForm(id) {
       if (drv && drv !== c.user_id) await db(sb.rpc('admin_assign_vehicle', { p_vehicle: carId, p_user: drv, p_mode: 'main' }));
       else if (!drv && c.user_id) await db(sb.rpc('admin_unassign_vehicle', { p_user: c.user_id, p_vehicle: carId }));
       f.user_id = drv;
-      // ОСГОП и разрешение приложение берёт из профиля водителя
-      if (f.user_id && (f.osgop || f.permit_number)) {
+      // ОСГОП и номер записи ТС приложение берёт из профиля водителя — обновляем всех водителей машины
+      const ids = carDriverIds({ ...(CARS.find(x => x.id === id) || {}), user_id: f.user_id });
+      if (ids.length && (f.osgop || f.permit_number)) {
         const upd = {}; if (f.osgop) upd.osgop = f.osgop; if (f.permit_number) upd.permit_number = f.permit_number;
-        await db(sb.from('profiles').update(upd).eq('id', f.user_id));
+        await db(sb.from('profiles').update(upd).in('id', ids));
       }
       if (isNewDrv) {
         toast('Машина и водитель созданы');
@@ -2063,13 +2082,67 @@ async function pageCarForm(id) {
   };
 }
 
-/// Статус записи ФГИС цветом: действует — зелёный, остальное — красный.
-const fgisPill = s => s ? `<span class="pill ${/действ/i.test(s) ? 'ok' : 'no'}">${esc(s)}</span>` : '';
-/// Из нескольких записей реестра берём действующую, а среди равных — самую новую.
-const fgisPick = rows => {
-  const ts = r => { const m = String(r.date || '').match(/(\d{2})\.(\d{2})\.(\d{4})/); return m ? +`${m[3]}${m[2]}${m[1]}` : 0; };
-  return [...(rows || [])].sort((a, b) => (/действ/i.test(b.status) - /действ/i.test(a.status)) || ts(b) - ts(a))[0] || null;
+/// Статус ФГИС сверяем ТОЧНО. Зелёный — только «действующая» (запись ТС) и «действующее» (разрешение).
+/// «Не действует», «аннулирована», «приостановлено», «прекращено» и любое другое слово — красное,
+/// такую запись подставлять нельзя. (Раньше искали «действ» — и «Не действует» проходило.)
+const FGIS_OK = new Set(['действующая', 'действующее', 'действующий', 'действует']);
+const fgisOk = s => FGIS_OK.has(String(s || '').trim().toLowerCase().replace(/ё/g, 'е'));
+const fgisPill = s => s ? `<span class="pill ${fgisOk(s) ? 'ok' : 'no'}">${esc(s)}</span>` : '';
+const innKey = s => String(s || '').replace(/\D/g, '');
+/// Действующие перевозчики записи: разрешение действует и машину из него не исключили.
+const fgisLive = r => (r?.carriers || []).filter(c => fgisOk(c.status) && !/\d/.test(c.removed || ''));
+const innHit = (r, inns) => { const set = new Set((inns || []).map(innKey)); return fgisLive(r).some(c => set.has(innKey(c.inn))); };
+/// Все водители машины: основной и посменные.
+const carDriverIds = car => [...new Set([car?.user_id, ...(car?.driver_ids || [])].filter(Boolean))];
+/// ИНН организаций, от которых ездят водители машины. Водителей или организаций нет — все организации парка.
+const carInns = car => {
+  const ids = carDriverIds(car);
+  const orgIds = new Set(DRIVERS.filter(d => ids.includes(d.id)).map(d => d.organization_id).filter(Boolean));
+  const list = orgIds.size ? ORGS.filter(o => orgIds.has(o.id)) : ORGS;
+  return [...new Set(list.map(o => innKey(o.inn)).filter(Boolean))];
 };
+/// Выбор записи реестра: 1) только действующие записи; 2) ИНН действующего перевозчика совпал с организацией водителя.
+/// Подошла ровно одна — подставляем. Ни одной или несколько — выбирает диспетчер (why — почему).
+const fgisMatch = (rows, inns) => {
+  const act = (rows || []).filter(r => fgisOk(r.status));
+  const hit = act.filter(r => innHit(r, inns));
+  if (hit.length === 1) return { row: hit[0] };
+  return { row: null, why: !act.length ? 'в реестре нет действующей записи'
+    : !(inns || []).length ? 'у организации водителя не указан ИНН'
+    : !hit.length ? 'ИНН перевозчика не совпал с организацией водителя' : 'ИНН совпал у нескольких записей' };
+};
+/// В путевой идёт номер записи ТС. Номер в карточке устарел, если он (до «/» или «|») не совпадает с номером записи.
+const permitMain = s => String(s || '').split(/[/|]/)[0].trim();
+const permitStale = (permit, row) => !!row && permitMain(permit) !== String(row.number || '').trim();
+/// Записать запись в машину, а номер записи ТС — в профили всех её водителей. Возвращает число водителей.
+async function fgisApply(carId, row) {
+  await db(sb.from('vehicles').update({ permit_number: row.number, fgis_data: row, fgis_checked_at: new Date().toISOString() }).eq('id', carId));
+  const car = CARS.find(x => x.id === carId), ids = carDriverIds(car);
+  if (ids.length) await db(sb.from('profiles').update({ permit_number: row.number }).in('id', ids));
+  if (car) { car.permit_number = row.number; car.fgis_data = row; }
+  return ids.length;
+}
+/// Окно выбора записи ФГИС. Подставить можно только действующую запись.
+function fgisChooser(plate, rows, inns, why, onPick) {
+  const list = [...rows].sort((a, b) => (fgisOk(b.status) - fgisOk(a.status)) || (innHit(b, inns) - innHit(a, inns)));
+  const item = (r, i) => {
+    const ok = fgisOk(r.status), hit = innHit(r, inns);
+    return `<div class="card" style="padding:12px${ok ? '' : ';opacity:.8'}">
+      <div class="row wrap" style="gap:8px;margin-bottom:8px"><b>${esc(r.region || 'регион не указан')}</b>${fgisPill(r.status)}
+        ${hit ? '<span class="pill ok">✓ ИНН совпал</span>' : ''}</div>
+      <dl class="kv"><dt>Номер записи ТС</dt><dd><b>${esc(r.number || '—')}</b></dd><dt>Дата записи</dt><dd>${esc(r.date || '—')}</dd>
+        <dt>Машина</dt><dd>${esc([r.marka, r.model].filter(Boolean).join(' ') || '—')}</dd></dl>
+      ${(r.carriers || []).map(c => `<div class="hint" style="margin:6px 0 0">Перевозчик ИНН <b>${esc(c.inn || '—')}</b> · разрешение № ${esc(c.number || '—')}${c.start ? ` от ${esc(c.start)}` : ''} ${fgisPill(c.status)}${/\d/.test(c.removed || '') ? ` · машина исключена ${esc(c.removed)}` : ''}</div>`).join('')}
+      <div class="row wrap" style="margin-top:10px;gap:8px">
+        ${r.qr_url ? `<a class="btn ghost sm" href="${esc(r.qr_url)}" target="_blank" rel="noopener">Карточка ФГИС ↗</a>` : ''}
+        ${ok ? `<button class="btn sm" data-i="${i}">Подставить</button>` : '<span class="muted" style="font-size:13px">запись не действует — подставить нельзя</span>'}
+      </div></div>`;
+  };
+  const m = modal(`ФГИС «Такси»: ${plate} — записей ${rows.length}`, `<p class="muted" style="margin:0 0 12px">Автоматически не выбрано: ${esc(why || '')}.
+      ИНН организации водителя: <b>${esc((inns || []).join(', ') || 'не указан')}</b>.</p>
+    <div style="display:grid;gap:10px;max-height:62vh;overflow:auto">${list.map(item).join('')}</div>`);
+  $$('[data-i]', m).forEach(x => x.onclick = () => { closeModal(); onPick(list[+x.dataset.i]); });
+}
 
 /// Кто выдал разрешение. ФГИС (api-cloud) отдаёт только регион, поэтому орган
 /// берём из справочника «регион → уполномоченный орган субъекта РФ» (580-ФЗ).
@@ -2349,7 +2422,7 @@ ${r(c(1, v(org), { b: 1, ctr: 1, fs: 8 }))}
 ${r(c(3, 'Марка автомобиля', { fs: 7 }), c(5, v(s.vehicle_brand_model), { b: 1, fs: 8 }), c(2, 'Гаражный номер', { fs: 6.5 }), c(2, v(s.garage_number), { ctr: 1 }))}
 ${r(c(3, 'Государственный номерной знак', { fs: 7 }), c(5, v(s.vehicle_plate), { b: 1, fs: 8 }), c(2, 'Табельный номер', { fs: 6.5 }), c(2, v(s.tabel_number), { ctr: 1 }))}
 ${r(c(3, 'Водитель', { fs: 7 }), c(9, v(s.full_name || w.driver_name), { b: 1, fs: 8 }))}
-${r(c(3, 'Удостоверение №', { fs: 7 }), c(5, v(s.license_series_number), { fs: 8 }), c(1, 'Класс', { fs: 6.5 }), c(1, v(s.license_class), { ctr: 1 }), c(2, 'Перевозка пассажиров\nи багажа легковым такси', { fs: 6, ctr: 1 }))}
+${r(c(3, 'Удостоверение №', { fs: 7 }), c(5, v(s.license_series_number), { fs: 8 }), c(1, 'Категория', { fs: 5.5 }), c(1, v(s.license_class), { ctr: 1 }), c(2, 'Перевозка пассажиров\nи багажа легковым такси', { fs: 6, ctr: 1 }))}
 ${r(c(2, 'Дата выдачи', { fs: 7 }), c(2, v(s.license_issue_date), { ctr: 1 }), c(1, 'оконч.', { fs: 6.5 }), c(2, v(s.license_expiry), { ctr: 1 }), c(4, 'пригородное, городское, междугороднее\nвид сообщения', { fs: 6, ctr: 1 }))}
 ${r(c(2, 'ID ВОДИТЕЛЯ', { fs: 6.5, b: 1 }), c(3, v(s.driver_ext_id), { ctr: 1 }), c(1, 'ОСГОП', { fs: 6.5, b: 1 }), c(3, v(s.osgop), { fs: 7, ctr: 1 }), c(2, 'Разрешение №', { fs: 6.5, b: 1 }), c(2, v(s.permit_number), { ctr: 1 }))}
 
@@ -2366,7 +2439,7 @@ ${checkRow('КОНТРОЛЬ ТЕХНИЧЕСКОГО СОСТОЯНИЯ ТРА�
   </div>
 </div>
 <div style="height:4pt"></div>
-<div class="c" style="font-size:6.2pt;line-height:1.2;padding:4pt;display:block">ПАМЯТКА ВОДИТЕЛЮ. Соблюдайте режим труда и отдыха: длительность ежедневного отдыха не менее 11 часов; перерыв для отдыха и питания не более 5 часов, но не позже 4 часов после начала работы. При неисправностях (поломка, неработающий фонарь, повреждённые «шашечки»), отсутствии документов прекратите заказы, вернитесь в автопарк и сообщите механику. Это предотвратит штрафы и обеспечит безопасность!</div>
+<div class="c" style="font-size:6.2pt;line-height:1.2;padding:4pt;display:block">ПАМЯТКА ВОДИТЕЛЮ (приказ Минтранса России от 14.04.2026 № 160). Смена на легковом такси — не более 12 часов. Управление — не более 9 часов в сутки, 56 часов в неделю, 90 часов за две недели подряд. Не позже чем через 4 ч 30 мин управления — специальный перерыв не менее 45 минут (можно разделить: сначала не менее 15, затем не менее 30 минут). При смене более 4 часов — перерыв для отдыха и питания от 30 минут до 2 часов. Ежедневный отдых — не менее 11 часов, еженедельный — не менее 45 часов. При неисправностях (поломка, неработающий фонарь, повреждённые «шашечки»), отсутствии документов прекратите заказы, вернитесь в автопарк и сообщите механику. Это предотвратит штрафы и обеспечит безопасность!</div>
 <div style="height:4pt"></div>
 ${r(c(2, 'ВОДИТЕЛЬ', { b: 1, fs: 7, h: 32 }), c(6, v(s.full_name || w.driver_name), { b: 1, fs: 8, h: 32 }), c(2, 'ПОДПИСЬ', { fs: 7, ctr: 1, h: 32 }), `<div class="c ctr" style="flex:2;height:32pt;padding:1pt">${opt.sig ? `<img src="${opt.sig}" alt="подпись" style="max-width:100%;max-height:100%;object-fit:contain">` : ''}</div>`)}
 ${r(c(1, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', { b: 1, ctr: 1, fs: 7 }))}
@@ -3164,51 +3237,118 @@ async function pageDisputes() {
 
 // ═══ КАРТОЧКИ ФРАХТОВЩИКА (QR из ФГИС «Такси») ═════════════════════
 async function pageCards() {
-  await loadDrivers();
-  const cars = await db(sb.from('vehicles').select('id,plate,brand_model,user_id,permit_number,fgis_data,fgis_checked_at').order('plate')) || [];
+  await Promise.all([loadDrivers(), loadOrgs().catch(() => {}), loadCars()]);
+  const cars = [...CARS].sort((a, b) => String(a.plate).localeCompare(String(b.plate), 'ru'));
   const drv = id => DRIVERS.find(d => d.id === id);
   const withQr = cars.filter(c => c.fgis_data?.qr_url), unchecked = cars.filter(c => !c.fgis_data);
-  const bad = cars.filter(c => c.fgis_data && !/действ/i.test(c.fgis_data.status || ''));
+  // по последней сохранённой проверке: запись не действует, ИНН перевозчика чужой или номер в карточке не тот
+  const problem = c => {
+    const f = c.fgis_data; if (!f) return '';
+    if (!fgisOk(f.status)) return 'запись не действует';
+    const inns = carInns(c);
+    if (inns.length && !innHit(f, inns)) return 'ИНН перевозчика чужой';
+    if (permitStale(c.permit_number, f)) return 'номер в карточке не совпадает';
+    return '';
+  };
+  const bad = cars.filter(problem);
+  const cost = n => Math.ceil(n * 0.4);
   const v = $('#view');
   v.innerHTML = head('Карточки фрахтовщика') + `
     <p class="muted" style="margin:-8px 0 14px;max-width:780px">Карточка машины с QR-кодом из ФГИС «Такси» — её печатают и кладут в салон.
-      Карточка появляется после пробива машины по госномеру («Автомобили» → машина → «Найти в ФГИС»).</p>
+      Запись выбирается так: только действующие, затем ИНН перевозчика совпадает с организацией водителя. Номер записи ТС идёт в путевой лист.</p>
     <div class="minis" style="margin:0 0 14px">
       <div class="mini"><b>${withQr.length}</b><span>с карточкой</span></div>
       <div class="mini"><b>${unchecked.length}</b><span>ещё не пробиты в ФГИС</span></div>
-      <div class="mini"><b style="color:${bad.length ? 'var(--red)' : 'inherit'}">${bad.length}</b><span>нет в реестре или запись не действует</span></div>
+      <div class="mini"><b style="color:${bad.length ? 'var(--red)' : 'inherit'}">${bad.length}</b><span>не действует, чужой ИНН или не тот номер</span></div>
     </div>
-    ${MY.has_fgis && unchecked.length ? `<div class="row wrap" style="margin:0 0 14px;gap:10px">
-      <button class="btn" id="fgis-all">🔎 Пробить все непроверенные (${unchecked.length} шт · ≈${Math.ceil(unchecked.length * 0.4)} ₽)</button>
-      <span class="hint" style="margin:0">Каждая машина — платный запрос (~0,4 ₽). Проверенные заново не пробиваются.</span></div>` : ''}
+    ${MY.has_fgis ? `<div class="row wrap" style="margin:0 0 14px;gap:10px">
+      ${unchecked.length ? `<button class="btn" id="fg-new">🔎 Пробить непроверенные (${unchecked.length} шт · ≈${cost(unchecked.length)} ₽)</button>` : ''}
+      ${bad.length ? `<button class="btn ghost" id="fg-bad">⟳ Перепроверить проблемные (${bad.length} шт · ≈${cost(bad.length)} ₽)</button>` : ''}
+      <button class="btn ghost" id="fg-all">⟳ Перепроверить все (${cars.length} шт · ≈${cost(cars.length)} ₽)</button>
+      <span class="hint" style="margin:0;flex-basis:100%">Каждая машина — платный запрос (~0,4 ₽). Сначала покажем, что нашли, — машины меняются только после «Применить».</span></div>` : ''}
+    <div id="fg-res"></div>
     <div id="list"></div>`;
-  const all = $('#fgis-all');
-  if (all) all.onclick = async () => {
-    if (!confirm(`Пробить в ФГИС ${unchecked.length} машин? Это около ${Math.ceil(unchecked.length * 0.4)} ₽ с баланса api-cloud.`)) return;
-    all.disabled = true;
-    let done = 0, found = 0, none = 0, fail = 0;
-    const queue = [...unchecked];
+
+  const run = async (btn, list) => {
+    if (!confirm(`Проверить в ФГИС ${list.length} машин? Это около ${cost(list.length)} ₽ с баланса api-cloud. Машины пока не изменятся.`)) return;
+    $$('#view .row button').forEach(b => b.disabled = true);
+    const out = [], queue = [...list]; let done = 0;
     const work = async () => {
       for (let c; (c = queue.shift());) {
+        const r = { car: c, inns: carInns(c) };
         try {
           const res = await callApi({ action: 'fgis_lookup', plate: c.plate });
-          const row = res.found ? fgisPick(res.rows) : { status: 'нет в реестре', gos_number: res.plate };
-          const { error } = await sb.from('vehicles').update({ fgis_data: row, fgis_checked_at: new Date().toISOString() }).eq('id', c.id);
-          if (error) throw error;
-          res.found ? found++ : none++;
-        } catch (_) { fail++; }
-        all.textContent = `Пробиваю… ${++done} из ${unchecked.length}`;
+          r.res = res;
+          if (!res.found) r.kind = 'none';
+          else {
+            const m = fgisMatch(res.rows, r.inns);
+            if (!m.row) { r.kind = 'manual'; r.why = m.why; }
+            else { r.row = m.row; r.kind = permitStale(c.permit_number, m.row) ? 'replace' : 'same'; }
+          }
+        } catch (e) { r.kind = 'fail'; r.why = errMsg(e); }
+        out.push(r);
+        btn.textContent = `Проверяю… ${++done} из ${list.length}`;
       }
     };
     await Promise.all([work(), work(), work()]);
-    toast(`Готово: найдено ${found}, нет в реестре ${none}${fail ? `, ошибок ${fail} — их можно пробить ещё раз` : ''}`);
-    pageCards();
+    showResults(out);
   };
-  pagedTable($('#list'), ['Госномер', 'Машина', 'Водитель', 'Номер в реестре', 'Статус ФГИС', 'Перевозчик', 'Проверено', 'Карточка'], cars, c => {
-    const f = c.fgis_data, d = drv(c.user_id);
+
+  const showResults = out => {
+    const by = k => out.filter(r => r.kind === k);
+    const rep = by('replace'), same = by('same'), man = by('manual'), none = by('none'), fail = by('fail');
+    const box = $('#fg-res');
+    box.innerHTML = `<div class="card" style="margin:0 0 16px"><h3>Результат проверки: ${out.length} машин</h3>
+      <p class="muted" style="margin:-6px 0 12px">Номер верный: ${same.length} · заменить номер: ${rep.length} · выбрать вручную: ${man.length} · нет в реестре: ${none.length}${fail.length ? ` · ошибок: ${fail.length}` : ''}</p>
+      ${rep.length ? `<h4 style="margin:10px 0 6px">Номер устарел — предлагаем заменить</h4><div class="tbl"><table><thead><tr><th></th><th>Госномер</th><th>Сейчас в карточке</th><th>Будет</th><th>Регион</th><th>ИНН</th><th>Водителей</th></tr></thead><tbody>
+        ${rep.map((r, i) => `<tr><td><input type="checkbox" data-rep="${i}" checked></td><td><b>${esc(r.car.plate)}</b></td><td>${esc(r.car.permit_number || '—')}</td>
+          <td><b>${esc(r.row.number)}</b> ${fgisPill(r.row.status)}</td><td>${esc(r.row.region)}</td><td><span class="pill ok">✓ совпал</span></td><td>${carDriverIds(r.car).length}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${man.length ? `<h4 style="margin:14px 0 6px">Выбрать вручную</h4><div class="tbl"><table><thead><tr><th>Госномер</th><th>Сейчас в карточке</th><th>Почему</th><th></th></tr></thead><tbody>
+        ${man.map((r, i) => `<tr><td><b>${esc(r.car.plate)}</b></td><td>${esc(r.car.permit_number || '—')}</td><td>${esc(r.why)}</td>
+          <td><button class="btn ghost sm" data-man="${i}">Выбрать запись</button></td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${none.length ? `<p class="muted" style="margin:12px 0 0">Нет в реестре: ${none.map(r => esc(r.car.plate)).join(', ')}</p>` : ''}
+      ${fail.length ? `<p class="muted" style="margin:6px 0 0">Не ответил ФГИС (можно повторить): ${fail.map(r => esc(r.car.plate)).join(', ')}</p>` : ''}
+      ${rep.length || same.length ? `<div class="actions" style="margin-top:14px"><button class="btn" id="fg-apply">Применить</button></div>
+        <div class="hint">«Применить» заменит номер у отмеченных машин и в профилях их водителей, а у машин с верным номером обновит статус и QR.</div>` : ''}
+    </div>`;
+    $$('[data-man]', box).forEach(b => b.onclick = () => {
+      const r = man[+b.dataset.man];
+      fgisChooser(r.res.plate, r.res.rows, r.inns, r.why, async row => {
+        if (!permitStale(r.car.permit_number, row) || confirm(`Заменить у ${r.car.plate} номер ${r.car.permit_number || '—'} на ${row.number}? Обновятся машина и водители.`)) {
+          try { const n = await fgisApply(r.car.id, row); b.replaceWith(el('span', 'pill ok', `записано ${row.number} · водителей ${n}`)); }
+          catch (e) { toast(errMsg(e)); }
+        }
+      });
+    });
+    const ap = $('#fg-apply', box);
+    if (ap) ap.onclick = async () => {
+      const pick = rep.filter((_, i) => $(`[data-rep="${i}"]`, box)?.checked);
+      if (!confirm(`Заменить номер у ${pick.length} машин и их водителей, обновить статус у ${same.length}?`)) return;
+      ap.disabled = true; let ok = 0, err = 0;
+      for (const r of [...pick, ...same]) {
+        try {
+          if (r.kind === 'replace') await fgisApply(r.car.id, r.row);
+          else await db(sb.from('vehicles').update({ fgis_data: r.row, fgis_checked_at: new Date().toISOString() }).eq('id', r.car.id));
+          ok++;
+        } catch (_) { err++; }
+      }
+      toast(`Готово: обновлено ${ok}${err ? `, ошибок ${err}` : ''}`);
+      pageCards();
+    };
+  };
+  if ($('#fg-new')) $('#fg-new').onclick = () => run($('#fg-new'), unchecked);
+  if ($('#fg-bad')) $('#fg-bad').onclick = () => run($('#fg-bad'), bad);
+  if ($('#fg-all')) $('#fg-all').onclick = () => run($('#fg-all'), cars);
+
+  pagedTable($('#list'), ['Госномер', 'Машина', 'Водитель', 'В карточке', 'Номер в реестре', 'Статус ФГИС', 'ИНН', 'Проверено', 'Карточка'], cars, c => {
+    const f = c.fgis_data, d = drv(c.user_id), pr = problem(c), inns = carInns(c);
     return el('tr', null, `<td><b>${esc(c.plate)}</b></td><td>${esc(c.brand_model || '—')}</td><td>${esc(d?.full_name || '—')}</td>
-      <td>${esc(f?.number || c.permit_number || '—')}</td><td>${f ? fgisPill(f.status) || '—' : '<span class="muted">не проверено</span>'}</td>
-      <td>${esc(f?.carriers?.[0]?.name || '—')}</td><td class="muted">${c.fgis_checked_at ? dOnly(c.fgis_checked_at) : '—'}</td>
+      <td>${esc(c.permit_number || '—')}</td><td>${esc(f?.number || '—')}</td>
+      <td>${f ? fgisPill(f.status) || '—' : '<span class="muted">не проверено</span>'}${pr ? `<div class="hint" style="color:var(--red)">${esc(pr)}</div>` : ''}</td>
+      <td>${f && inns.length ? (innHit(f, inns) ? '<span class="pill ok">совпал</span>' : '<span class="pill no">чужой</span>') : '—'}</td>
+      <td class="muted">${c.fgis_checked_at ? dOnly(c.fgis_checked_at) : '—'}</td>
       <td>${f?.qr_url ? `<a class="btn ghost sm" href="${esc(f.qr_url)}" target="_blank" rel="noopener">PDF с QR</a>`
         : `<a class="btn ghost sm" href="#/vehicles/${c.id}">Пробить</a>`}</td>`);
   }, 'Машин пока нет. <a href="#/vehicles/new" style="color:var(--gold-ink);font-weight:600">Добавьте автомобиль</a> и пробейте его в ФГИС — здесь появится карточка с QR.');
