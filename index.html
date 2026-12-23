@@ -646,7 +646,7 @@ async function start() {
     // водитель ввёл свой логин на сайте — ему нужно приложение
     $('#lg-err').innerHTML = prof?.role === 'driver'
       ? 'Это вход водителя — логин и пароль верные. Водители работают в приложении МирПарк: '
-        + '<a href="https://github.com/vashdrugdubai/mirpark/releases/latest" style="color:var(--gold-ink);font-weight:600">скачать для Android</a>.'
+        + '<a href="https://www.rustore.ru/catalog/app/com.mirpark.mirpark" style="color:var(--gold-ink);font-weight:600">скачать в RuStore</a>.'
       : 'У этого аккаунта нет доступа в кабинет';
     $('#lg-err').classList.remove('hide');
     return;
