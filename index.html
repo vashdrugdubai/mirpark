@@ -3699,7 +3699,7 @@ async function pageParks() {
                        : '<b>Работает общий ключ, вставлять ничего не нужно.</b>' });
       if (t === null) return;
       const { error } = await sb.rpc('director_set_fgis_token', { p_park: p.id, p_token: t.trim() });
-      toast(error ? errMsg(error) : t.trim() ? 'Ключ сохранён — пробив включён' : 'Ключ убран — пробив выключен');
+      toast(error ? errMsg(error) : t.trim() ? 'Свой ключ сохранён' : 'Работает общий ключ');
       if (!error) pageParks();
     };
     box.appendChild(card);
