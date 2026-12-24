@@ -3626,6 +3626,7 @@ async function pageParks() {
         <button class="btn ghost" data-a="toggle">${p.is_active ? 'Отключить' : 'Включить'}</button>
         <button class="btn ghost" data-a="fgis">${FG[p.id] ? 'ФГИС: подключён ✓' : 'Подключить ФГИС'}</button>
         <button class="btn ghost" data-a="ownerpass">🔑 Новый пароль владельцу</button>
+        <button class="btn ghost" data-a="ownermail">✉️ Сменить почту владельца</button>
         <button class="btn ghost" data-a="rename">Переименовать</button>
       </div>`);
     // Название парка задаётся при создании; клиент может попросить другое.
@@ -3659,6 +3660,24 @@ async function pageParks() {
         showTempPassword(p.name, login, pass, `Новый пароль — «${p.name}»`);
       } catch (err) { toast(errMsg(err)); }
       finally { busy(btn, false); }
+    };
+    // Владельца завели с опечаткой в почте или он сменил ящик: директор меняет почту для входа.
+    $('[data-a="ownermail"]', card).onclick = async () => {
+      try {
+        const own = ((await db(sb.from('profiles').select('id, email')
+          .eq('park_id', p.id).eq('role', 'admin').order('created_at').limit(1))) || [])[0];
+        if (!own) return toast('У этого парка нет владельца');
+        const old = own.email || p.owner_email || p.contact_email || '';
+        const t = await askText(`Почта владельца — «${p.name}»`, {
+          label: 'Новая почта для входа', value: old, ph: 'mail@example.com', ok: 'Сменить почту',
+          hint: `Сейчас владелец входит по почте <b>${esc(old || 'не указана')}</b>. После смены — только по новой, пароль прежний.` });
+        if (t === null) return;
+        const email = t.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Некорректная почта');
+        if (email === old.toLowerCase()) return;
+        await callApi({ action: 'change_owner_email', user_id: own.id, email });
+        toast(`Теперь вход: ${email}`); pageParks();
+      } catch (err) { toast(errMsg(err)); }
     };
     $('[data-a="open"]', card).onclick = async e => {
       busy(e.currentTarget, true, 'Открываю…');
