@@ -3624,7 +3624,7 @@ async function pageParks() {
       <div class="park-acts">
         <button class="btn" data-a="open">Открыть кабинет</button>
         <button class="btn ghost" data-a="toggle">${p.is_active ? 'Отключить' : 'Включить'}</button>
-        <button class="btn ghost" data-a="fgis">${FG[p.id] ? 'ФГИС: подключён ✓' : 'Подключить ФГИС'}</button>
+        <button class="btn ghost" data-a="fgis">${FG[p.id] ? 'ФГИС: свой ключ ✓' : 'ФГИС: общий ключ ✓'}</button>
         <button class="btn ghost" data-a="ownerpass">🔑 Новый пароль владельцу</button>
         <button class="btn ghost" data-a="ownermail">✉️ Сменить почту владельца</button>
         <button class="btn ghost" data-a="rename">Переименовать</button>
@@ -3693,10 +3693,10 @@ async function pageParks() {
     };
     $('[data-a="fgis"]', card).onclick = async () => {
       const t = await askText(`Ключ ФГИС — «${p.name}»`, {
-        label: 'Токен api-cloud.ru (32 символа)', ph: FG[p.id] ? 'ключ задан — вставьте новый, чтобы заменить' : 'вставьте токен',
+        label: FG[p.id] ? 'Токен api-cloud.ru (32 символа)' : 'Свой токен api-cloud.ru (не обязательно)', ph: FG[p.id] ? 'ключ задан — вставьте новый, чтобы заменить' : 'оставьте пустым',
         ok: 'Сохранить ключ',
-        hint: FG[p.id] ? 'Сейчас ключ <b>подключён</b>. Оставьте поле пустым и сохраните, чтобы отключить пробив и проверки.'
-                       : 'Включит пробив по госномеру (ФГИС «Такси») и проверки ОСАГО, ВУ, техосмотра для этого парка.' });
+        hint: FG[p.id] ? 'У парка <b>свой ключ</b>. Оставьте поле пустым и сохраните, чтобы вернуться на общий ключ.'
+                       : '<b>Работает общий ключ, вставлять ничего не нужно.</b>' });
       if (t === null) return;
       const { error } = await sb.rpc('director_set_fgis_token', { p_park: p.id, p_token: t.trim() });
       toast(error ? errMsg(error) : t.trim() ? 'Ключ сохранён — пробив включён' : 'Ключ убран — пробив выключен');
