@@ -97,7 +97,7 @@
   .inpark button{background:var(--gold);color:#1a1200;border-radius:8px;padding:5px 12px;font-weight:700;font-size:12px}
   .scrim{display:none}
   @media(max-width:900px){
-    .shell{grid-template-columns:1fr}
+    .shell{grid-template-columns:minmax(0,1fr)}
     aside{position:fixed;left:0;top:0;bottom:0;width:var(--side);z-index:60;transform:translateX(-100%);transition:transform .2s}
     body.menu-open aside{transform:none}
     body.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:55}
@@ -162,10 +162,10 @@
   .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 
   /* Формы */
-  .form{display:grid;gap:16px;max-width:920px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:920px}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-  @media(max-width:700px){.grid2,.grid3{grid-template-columns:1fr}}
+  @media(max-width:700px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}.form .btn{white-space:normal;text-align:left}.form .row>input{min-width:0}}
   .full{grid-column:1/-1}
   .check{display:flex;gap:10px;align-items:center;font-weight:600;color:var(--ink);margin:0}
   .stamp{border:1px dashed var(--line);border-radius:12px;height:120px;display:grid;place-items:center;overflow:hidden;background:#fcfcfb;margin-bottom:8px}
@@ -176,7 +176,7 @@
   .lic button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 
   /* Карточка водителя */
-  .info{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px}
+  .info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-bottom:16px}
   .kv{display:grid;grid-template-columns:170px 1fr;gap:8px 12px;font-size:14px}
   .kv dt{color:var(--muted)}
   .kv dd{margin:0;font-weight:600;word-break:break-word}
@@ -652,7 +652,12 @@ async function start() {
     return;
   }
   ME = prof;
-  MY = (await sb.rpc('me')).data || {};
+  // Связь моргнула — без этих данных кнопки ФГИС гаснут до перезагрузки. Пробуем ещё.
+  for (let i = 0; i < 3; i++) {
+    MY = (await sb.rpc('me')).data || {};
+    if (Object.keys(MY).length) break;
+    await new Promise(ok => setTimeout(ok, 700));
+  }
   if (MY.must_change_password) return askNewPassword();
 
   $('#login').classList.add('hide');
@@ -1366,7 +1371,10 @@ async function pageDriverForm(id) {
         ${newOrgBlock('no')}
         <div class="full hide" id="new-car"><div class="note" style="margin-bottom:10px">Новая машина появится в гараже парка и сразу закрепится за этим водителем.</div>
           <div class="grid2">
-            <div><label>Гос. номер *</label><input id="nc-plate" placeholder="А123ВС 77" autocomplete="off"></div>
+            <div><div class="row wrap" style="justify-content:space-between"><label style="margin:0">Гос. номер *</label>
+                <button type="button" class="btn ghost sm" id="nc-fgis" ${MY.has_fgis ? '' : 'disabled'}>🔎 Найти в ФГИС</button></div>
+              <input id="nc-plate" placeholder="А123ВС 77" autocomplete="off" style="margin-top:6px">
+              <div class="hint" id="nc-fgis-ok"></div></div>
             <div><label>Марка и модель *</label><input id="nc-model" placeholder="KIA RIO (легковой седан)" autocomplete="off"></div>
             <div><label>Гаражный номер</label><input id="nc-garage" autocomplete="off"></div>
             <div><label>Номер разрешения на такси *</label><input id="nc-permit" autocomplete="off"></div>
@@ -1404,6 +1412,37 @@ async function pageDriverForm(id) {
     return out;
   };
   softRed(['osgop-to', 'osago', 'dk'].map(k => $('#nc-' + k)));
+  // ФГИС для новой машины: марка, номер записи и QR. Госномер потом поменяли — найденное не сохраняем.
+  let ncRow = null, ncKey = '';
+  const ncFgis = () => ncRow && plateKey($('#nc-plate').value) === ncKey
+    ? { fgis_data: ncRow, fgis_checked_at: new Date().toISOString(), ...(ncRow.vin ? { vin: ncRow.vin } : {}),
+        ...(ncRow.year ? { year: String(ncRow.year) } : {}), ...(ncRow.color ? { color: ncRow.color } : {}) } : {};
+  $('#nc-plate').addEventListener('input', () => { $('#nc-fgis-ok').textContent = ''; });
+  $('#nc-fgis').onclick = async () => {
+    const plate = $('#nc-plate').value.trim(), b = $('#nc-fgis'), t = b.textContent;
+    if (!plate) return toast('Введите госномер');
+    const use = r => {
+      if (plateKey($('#nc-plate').value) !== plateKey(plate)) return toast('Госномер изменился — найдите ещё раз');
+      ncRow = r; ncKey = plateKey(plate);
+      const m = [r.marka, r.model].filter(Boolean).join(' ');
+      if (m) $('#nc-model').value = m;
+      if (r.number) $('#nc-permit').value = r.number;
+      $('#nc-fgis-ok').textContent = `✓ ФГИС: ${r.status || 'найдено'}. QR сохранится вместе с машиной.`;
+      toast('Данные из ФГИС подставлены. Тип кузова допишите из СТС.');
+    };
+    b.disabled = true; b.textContent = 'Ищу в ФГИС…';
+    try {
+      const res = await callApi({ action: 'fgis_lookup', plate });
+      if (!res.found) toast(`Машины ${res.plate} нет в реестре ФГИС «Такси»`);
+      else {
+        const org = ORGS.find(o => o.id === $('#f-org').value);
+        const inns = (org ? [org] : ORGS).map(o => innKey(o.inn)).filter(Boolean);
+        const { row, why } = fgisMatch(res.rows, inns);
+        if (row) use(row); else fgisChooser(res.plate, res.rows, inns, why, use);
+      }
+    } catch (e) { toast(errMsg(e)); }
+    b.disabled = false; b.textContent = t;
+  };
   // «Создать авто»: завести машину сразу, не уходя со страницы водителя
   $('#nc-create').onclick = async () => {
     const val = x => $('#nc-' + x).value.trim();
@@ -1413,11 +1452,11 @@ async function pageDriverForm(id) {
     if (CARS.some(c => plateKey(c.plate) === plateKey(nc.plate))) return toast('Машина с таким госномером уже есть — выберите её из списка');
     const b = $('#nc-create'); b.disabled = true;
     try {
-      const row = await db(sb.from('vehicles').insert({ ...nc, park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single());
+      const row = await db(sb.from('vehicles').insert({ ...nc, ...ncFgis(), park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single());
       CARS.push({ id: row.id, ...nc, user_id: null });
       $('#f-car').addOption(row.id, [nc.plate, nc.brand_model].join(' · '));
       $('#f-car').onchange();
-      $$('#new-car input').forEach(i => { i.value = ''; });
+      $$('#new-car input').forEach(i => { i.value = ''; }); ncRow = null; $('#nc-fgis-ok').textContent = '';
       toast('Машина создана. Теперь сохраните водителя');
     } catch (e) { toast(/duplicate|unique/i.test(String(e?.message)) ? 'Машина с таким госномером уже есть' : errMsg(e)); }
     b.disabled = false;
@@ -1520,7 +1559,7 @@ async function pageDriverForm(id) {
       }
       // новая машина: заводим в гараж парка
       if (isNewCar) {
-        carId = (await db(sb.from('vehicles').insert({ ...nc, park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single())).id;
+        carId = (await db(sb.from('vehicles').insert({ ...nc, ...ncFgis(), park_id: MY.park_id, vehicle_class: 'Легковой автомобиль', status: 'active' }).select('id').single())).id;
       }
       // закрепление машины: у этого водителя — только выбранная; у машины водителей может быть несколько
       if (carId) await db(sb.rpc('admin_assign_vehicle', { p_vehicle: carId, p_user: uid, p_mode: carMode }));
@@ -1792,7 +1831,7 @@ async function pageCarForm(id) {
       <div class="card"><h3>Основная информация</h3><div class="grid2">
         ${fIn('brand_model', 'Марка / Модель *', c.brand_model, { cls: 'full', ph: 'KIA RIO (легковой седан)',
           hint: 'Как в СТС, с типом кузова в скобках: <b>KIA RIO (легковой седан)</b>. ФГИС тип кузова не передаёт — допишите его из СТС.' })}
-        <div><div class="row" style="justify-content:space-between;align-items:center"><label style="margin:0">Гос. номер *</label>
+        <div><div class="row wrap" style="justify-content:space-between;align-items:center"><label style="margin:0">Гос. номер *</label>
             <button type="button" class="btn ghost sm" id="fgis-btn" ${MY.has_fgis ? '' : 'disabled'}>🔎 Найти в ФГИС</button></div>
           <input data-f="plate" id="plate" value="${esc(c.plate || '')}" placeholder="А123ВС77" autocomplete="off" style="margin-top:6px">
           ${MY.has_fgis ? '' : '<div class="hint">Пробив по госномеру не подключён — ключ задаёт директор («Таксопарки» → «Ключ ФГИС»).</div>'}</div>
