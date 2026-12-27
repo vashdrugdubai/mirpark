@@ -2343,11 +2343,11 @@ async function addSheetToPdf(pdf, w, sigSrc, scale = 2) {
   document.body.appendChild(fr);
   try {
     const doc = fr.contentDocument;
-    doc.open(); doc.write(await waybillPrintHtml(w, w.snapshot || {}, wbQrData(w), { sig: sigSrc, embed: true })); doc.close();
-    await Promise.all([...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    doc.open(); doc.write(await waybillPrintHtml(w, w.snapshot || {}, wbQrData(w), { sig: sigSrc, embed: true, pdf: true })); doc.close();
+    await wbReady(doc);
     const canvas = await window.html2canvas(doc.querySelector('.page'), { scale, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 794 });
     const W = 595.28, H = 841.89, k = Math.min(W / canvas.width, H / canvas.height);
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.86), 'JPEG', (W - canvas.width * k) / 2, 0, canvas.width * k, canvas.height * k, undefined, 'FAST');
+    pdf.addImage(canvas.toDataURL('image/jpeg', scale < 2 ? 0.7 : 0.86), 'JPEG', (W - canvas.width * k) / 2, 0, canvas.width * k, canvas.height * k, undefined, 'FAST');
   } finally { fr.remove(); }
 }
 
@@ -2356,23 +2356,60 @@ const imgSize = url => new Promise(ok => {
   const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok(null); i.src = url;
 });
 
-/// Полный путевой лист для печати с сайта — повторяет PDF из приложения
-/// (lib/services/waybill_pdf.dart): шапка, организация, водитель, ТС, медосмотр и
-/// техконтроль с печатями, выпуск на линию, памятка, перерывы, послесменный блок с QR.
-/// Печати — из карточек медика и техника, чьи ФИО стоят в листе, и только если отметка есть.
+/// Шрифты бланка (папка fonts/, свободные: Liberation — OFL, Roboto Condensed — Apache 2.0).
+/// Нужны и в самой странице: по ним считаем ширину строк и рисуем PDF.
+const WB_FONTS = [
+  ['WB Sans', 400, 'LiberationSans-Regular'], ['WB Sans', 700, 'LiberationSans-Bold'],
+  ['WB Serif', 700, 'LiberationSerif-Bold'],
+  ['WB Din', 400, 'RobotoCondensed-Regular'], ['WB Din', 700, 'RobotoCondensed-Bold'],
+];
+const wbFontUrl = n => new URL(`fonts/${n}.ttf`, location.href.split('#')[0]).href;
+let WB_FONTS_P = null;
+const loadWbFonts = () => WB_FONTS_P ||= Promise.all(WB_FONTS.map(async ([fam, weight, n]) => {
+  const f = new FontFace(fam, `url("${wbFontUrl(n)}")`, { weight: String(weight) });
+  document.fonts.add(await f.load());
+})).catch(() => { WB_FONTS_P = null; });   // нет связи — лист откроется обычным шрифтом
+
+/// Лист в рамке готов: картинки и шрифты загрузились.
+const wbReady = doc => Promise.all([
+  ...[...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })),
+  ...[...doc.fonts].map(f => f.load().catch(() => 0)),
+]);
+
+/// Волна от вершины к вершине одной кривой (как _wave в приложении).
+function wbWave(x0, x1, base, amp, half, shift, slope = 0) {
+  const n = x => +x.toFixed(1), ex = i => x0 + (i - shift) * half;
+  const ey = i => base + slope * (ex(i) - x0) + (i % 2 ? amp : -amp), d = half * .3642, sl = slope * d;
+  let p = `M${n(ex(0))} ${n(ey(0))}`;
+  for (let i = 0; ex(i) < x1; i++) p += `C${n(ex(i) + d)} ${n(ey(i) + sl)} ${n(ex(i + 1) - d)} ${n(ey(i + 1) - sl)} ${n(ex(i + 1))} ${n(ey(i + 1))}`;
+  return p;
+}
+let WB_BG = '';
+function wbBackground() {
+  if (WB_BG) return WB_BG;
+  const k = y => Math.abs(Math.sin(y / 1791 * Math.PI * 3));
+  let teal = '', lilac = '';
+  for (let i = -6; i < 305; i++) teal += wbWave(0, 1266, i * 6, 6.5 + 5 * k(i * 6), 49, 1 + (((i * .06) % 2) + 2) % 2);
+  for (let i = -26; i < 102; i++) lilac += wbWave(0, 1266, i * 18, 9 + 5 * k(i * 18), 57, 1 + (((i * .3) % 2) + 2) % 2, .3);
+  return WB_BG = `<g fill="none" stroke-width=".8"><path d="${teal}" stroke="#c3e2e6"/><path d="${lilac}" stroke="#dcd4ec"/></g>`;
+}
+/// Жёлтое такси в шапке — свой рисунок (тот же, что в приложении).
+const WB_TAXI = `<path d="M88 22 L94 2 Q95 0 98 0 L146 0 Q149 0 150 2 L156 22 Z" fill="#f7b80c"/><path d="M100 5h8v6h-8zM116 5h8v6h-8zM132 5h8v6h-8zM108 11h8v6h-8zM124 11h8v6h-8zM140 11h6v6h-6zM97 11h3v6h-3z" fill="#1b1b1b"/><path d="M24 150h40v26q0 6-6 6H30q-6 0-6-6zM178 150h40v26q0 6-6 6h-28q-6 0-6-6z" fill="#17181a"/><path d="M66 24 Q121 14 176 24 Q184 26 188 34 L210 78 L32 78 L54 34 Q58 26 66 24Z" fill="#f2ae08"/><path d="M70 30 Q121 21 172 30 Q178 31 181 37 L199 74 L43 74 L61 37 Q64 31 70 30Z" fill="#2b343c"/><path d="M74 32 L104 28 L82 74 L48 74Z" fill="#5a6974"/><path d="M78 58q0-9 9-9h12q9 0 9 9v16H78zM134 58q0-9 9-9h12q9 0 9 9v16h-30z" fill="#1c2329"/><path d="M2 58 Q4 50 16 50 Q28 50 30 58 L31 68 L6 68 Q0 66 2 58ZM240 58 Q238 50 226 50 Q214 50 212 58 L211 68 L236 68 Q242 66 240 58Z" fill="#f7b80c"/><path d="M34 74 H208 Q226 84 230 104 L232 150 Q232 162 220 164 L22 164 Q10 162 10 150 L12 104 Q16 84 34 74Z" fill="#fcc419"/><path d="M44 78 H198 Q210 86 214 98 L160 94 Q121 90 82 94 L28 98 Q32 86 44 78Z" fill="#ffd65a"/><path d="M16 100 L58 108 Q66 112 62 120 Q58 124 48 124 L24 122 Q16 118 16 100ZM226 100 L184 108 Q176 112 180 120 Q184 124 194 124 L218 122 Q226 118 226 100Z" fill="#2a2f35"/><path d="M22 105 L46 110 Q50 116 44 119 L28 118 Q22 114 22 105ZM220 105 L196 110 Q192 116 198 119 L214 118 Q220 114 220 105Z" fill="#eef4f8"/><path d="M76 102 H166 Q174 102 172 110 L164 128 Q161 134 154 134 H88 Q81 134 78 128 L70 110 Q68 102 76 102Z" fill="#c9ced3"/><path d="M78 105 H164 Q170 105 168 110 L161 126 Q159 131 153 131 H89 Q83 131 81 126 L74 110 Q72 105 78 105Z" fill="#15171a"/><path d="M76 111h90v2H76zM78 117h86v2H78zM81 123h80v2H81z" fill="#4a5056"/><path d="M18 134 L52 138 L58 154 L26 156 Q18 150 18 134ZM224 134 L190 138 L184 154 L216 156 Q224 150 224 134Z" fill="#24282c"/><path d="M36 142h12v8H36zM194 142h12v8h-12z" fill="#dfe6ea"/><path d="M66 144 H176 L168 158 H74Z" fill="#24282c"/><path d="M92 138h58v12H92z" fill="#ffffff"/>`;
+
+/// Полный путевой лист для печати с сайта — тот же бланк, что PDF из приложения
+/// (lib/services/waybill_pdf.dart), менять оба. Сетка 1266×1790 на лист А4, всё на точных
+/// местах; длинные значения ужимаются. Печати — из карточек медика и техника, чьи ФИО
+/// стоят в листе, и только если отметка есть.
 async function waybillPrintHtml(w, s, qrData, opt = {}) {
-  await Promise.all([loadEmps().catch(() => []), loadQrLib()]);
-  const v = x => esc(x ?? '');
+  await Promise.all([loadEmps().catch(() => []), loadQrLib(), loadWbFonts()]);
   const dd = x => x ? new Date(x).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
   const tt = x => x ? new Date(x).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
   const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   const day = x => { const d = new Date(x); return `«${String(d.getDate()).padStart(2, '0')}» ${months[d.getMonth()]} ${d.getFullYear()} г.`; };
   const st = new Date(w.start_at), en = new Date(w.end_at);
-  const dateStr = st.toDateString() === en.toDateString() ? day(w.start_at) : `${day(w.start_at)} – ${day(w.end_at)}`;
+  const dateStr = st.toDateString() === en.toDateString() ? day(w.start_at) : `${day(w.start_at)} - ${day(w.end_at)}`;
   const series = s.series || 'МП', number = w.number || s.number || '';
-  const org = s.org_full_name || s.ip_name || '';
-  const orgDetails = [s.org_address, s.ogrnip && 'ОГРН(ИП): ' + s.ogrnip, s.inn && 'ИНН: ' + s.inn, s.org_phone && 'Тел.: ' + s.org_phone]
-    .filter(x => String(x || '').trim()).join('   ');
+  const org = s.org_full_name || s.ip_name || '', driver = s.full_name || w.driver_name || '';
   const medAt = s.med_check_at, techAt = s.tech_check_at;
 
   // печать сотрудника по ФИО из листа
@@ -2380,8 +2417,9 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
     const e = name && at ? EMPS.find(x => x.full_name === name && x.stamp_url) : null;
     if (!e) return null;
     const sz = await imgSize(e.stamp_url);
-    return sz ? { url: e.stamp_url, wide: sz[1] > 0 && sz[0] / sz[1] >= 1.6 } : null;
+    return sz && sz[1] > 0 ? { url: e.stamp_url, r: sz[0] / sz[1] } : null;
   };
+  const sigSize = opt.sig ? await imgSize(opt.sig) : null;
   // печати после смены — те же, только при отметке водителя после смены
   const [stM, stT, stM2, stT2] = await Promise.all([
     stampOf(s.medic_name, medAt), stampOf(s.controller_name, techAt),
@@ -2389,116 +2427,179 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   ]);
 
   const q = window.qrcode(0, 'M'); q.addData(qrData); q.make();
-  const qrSvg = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  const qrN = q.getModuleCount();
 
-  // ячейка: f — доля ширины (как flex в PDF), o — оформление
-  const c = (f, text, o = {}) => `<div class="c${o.b ? ' b' : ''}${o.ctr ? ' ctr' : ''}" style="flex:${f};${o.fs ? 'font-size:' + o.fs + 'pt;' : ''}${o.h ? 'height:' + o.h + 'pt;' : ''}">${text}</div>`;
-  const r = (...cells) => `<div class="r">${cells.join('')}</div>`;
-
-  // строка осмотра: название, дата, время, рамка «Отметка о прохождении» с ФИО и печатью;
-  // h — высота строки (до смены 74pt, после смены компактнее)
-  const checkRow = (title, sub, at, role, person, stamp, h = 74) => {
-    const compact = h < 74, fsL = compact ? 5.8 : 6.2, stSz = compact ? h - 18 : h - 12;
-    // ФИО и организация — только после отметки (есть время), иначе открытая смена
-    // выглядит так, будто послесменный осмотр уже пройден
-    if (!at) stamp = null;
-    const lines = at ? [person && `${role}: ${v(person)}`, sub && v(sub)].filter(Boolean).join('<br>') : '';
-    const box = stamp?.wide
-      ? `<div class="c ctr" style="flex:${compact ? 5 : 4};height:${h}pt;padding:2pt"><img src="${v(stamp.url)}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`
-      : `<div class="c" style="flex:${compact ? 5 : 4};height:${h}pt;padding:4pt"><div class="mark">
-          <div style="flex:1"><div style="font-size:5.4pt;color:#1e4fa3">Отметка о прохождении</div><div style="font-size:${fsL}pt;line-height:1.2;margin-top:1pt">${lines}</div></div>
-          ${stamp ? `<img src="${v(stamp.url)}" style="width:${stSz}pt;height:${stSz}pt;object-fit:contain;margin-left:2pt">` : ''}</div></div>`;
-    return r(c(compact ? 4 : 5, title, { fs: 6.8, h }), c(2, dd(at), { ctr: 1, h }), c(2, tt(at), { ctr: 1, h })) .replace(/<\/div>$/, box + '</div>');
+  // ── рисование: линии и узоры — в один SVG, надписи и картинки — поверх ──
+  const K = 794 / 1266, px = x => +(x * K).toFixed(2);
+  const FF = {   // семейство, жирность, сдвиг базовой линии (по метрикам шрифта)
+    sans: ['"WB Sans",Arial,sans-serif', 400, .3465], bold: ['"WB Sans",Arial,sans-serif', 700, .3465],
+    serif: ['"WB Serif","Times New Roman",serif', 700, .3375],
+    din: ['"WB Din","Arial Narrow",Arial,sans-serif', 400, .342], dinBold: ['"WB Din","Arial Narrow",Arial,sans-serif', 700, .342],
   };
-  const medSub = [s.med_org_name && 'Мед. организация ' + s.med_org_name, s.med_license && 'Номер лицензии ' + s.med_license].filter(Boolean).join('\n');
+  const ctx = document.createElement('canvas').getContext('2d');
+  const width = (t, size, f = 'sans') => { ctx.font = `${FF[f][1]} 100px ${FF[f][0]}`; return ctx.measureText(t).width * size / 100; };
+  const dy = opt.pdf ? 1.3 : 0;   // html2canvas ставит надписи чуть ниже, чем браузер
+  let under = '', lines = '', html = '';
+  // y — базовая линия; a: 0 слева, 1 по центру, 2 справа; w — ужать до ширины
+  const T = (x, y, t, size, { f = 'sans', a = 0, w: max } = {}) => {
+    t = String(t ?? '').replace(/\s+/g, m => m.includes('\n') ? ' ' : m).trim();
+    if (!t) return;
+    const full = width(t, size, f);
+    if (max && full > max) size = size * max / full;
+    const wd = width(t, size, f), left = x - (a === 0 ? 0 : a === 1 ? wd / 2 : wd);
+    html += `<div class="t" style="left:${px(left)}px;top:${+(px(y - FF[f][2] * size) - dy).toFixed(2)}px;font:${FF[f][1]} ${px(size)}px/0 ${FF[f][0].replace(/"/g, "'")}">${esc(t)}</div>`;
+  };
+  const pic = (url, r, x, y, bw, bh) => {   // вписать картинку в рамку (r — ширина/высота)
+    const h = Math.min(bh, bw / r), wd = h * r;
+    html += `<img src="${esc(url)}" alt="" style="left:${px(x + (bw - wd) / 2)}px;top:${px(y + (bh - h) / 2)}px;width:${px(wd)}px;height:${px(h)}px">`;
+  };
+  const wrap = (t, size, max, first) => {
+    const out = []; let line = '';
+    for (const word of String(t).trim().split(/\s+/)) {
+      const next = line ? line + ' ' + word : word;
+      if (line && width(next, size) > (out.length ? max : first ?? max)) { out.push(line); line = word; } else line = next;
+    }
+    return [...out, line];
+  };
+  const R = (x, y, rw, h, c = '#000') => `<rect x="${x}" y="${y}" width="${rw}" height="${h}" fill="${c}"/>`;
+  const fill = (x, y, rw, h) => { lines += R(x, y, rw, h); };
+  const frame = (x, y, rw, h, t) => { fill(x - t / 2, y - t / 2, rw + t, t); fill(x - t / 2, y + h - t / 2, rw + t, t); fill(x - t / 2, y, t, h); fill(x + rw - t / 2, y, t, h); };
+  // двойная линия: две чёрные по краям, между ними светлая
+  const H = (x1, x2, y) => { const L = x2 - x1 + 4; lines += R(x1 - 2, y - 2, L, 4, '#b4b8b8') + R(x1 - 2, y - 2, L, 1.3) + R(x1 - 2, y + .7, L, 1.3); };
+  const V = (x, y1, y2) => { const L = y2 - y1 + 4; lines += R(x - 2, y1 - 2, 4, L, '#b4b8b8') + R(x - 2, y1 - 2, 1.3, L) + R(x + .7, y1 - 2, 1.3, L); };
+  const grid = (xs, ys) => { xs.forEach(x => V(x, ys[0], ys[ys.length - 1])); ys.forEach(y => H(xs[0], xs[xs.length - 1], y)); };
+  let clipN = 0;
+  const band = (x, y, bw, h, label, micro) => {   // полоска с узором под датой
+    const m = micro ? 7 : 0, cy = y + h / 2, id = 'b' + clipN++;
+    let a = '', b = '';
+    for (let j = 0; j < 2; j++) a += wbWave(x, x + bw, cy, h * .47, 3.4, 1 + j) + wbWave(x, x + bw, cy, h * .3, 4.3, 1 + j);
+    for (let j = 0; j < 4; j++) b += wbWave(x, x + bw, cy, h * .42, 31, 1 + j * .5);
+    under += R(x, y - m, bw, h + 2 * m, '#fcfefe') + R(x, y, bw, h, '#eaf6f7')
+      + `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${bw}" height="${h}"/></clipPath><g clip-path="url(#${id})" fill="none" stroke-width=".8"><path d="${a}" stroke="#aed8dd"/><path d="${b}" stroke="#c9c3e4"/></g>`;
+    if (!micro) return;
+    const n = Math.max(1, Math.floor(bw / width(label + ' · ', 4.6))), line = Array(n).fill(label).join(' · ');
+    for (const by of [y - 1.6, y + h + 5]) under += `<text x="${x + bw / 2}" y="${by}" font-family="Arial,sans-serif" font-size="4.6" text-anchor="middle" fill="#8a9a9e">${esc(line)}</text>`;
+  };
+  const dateTime = (cy, c, at) => {
+    if (!at) return;
+    band(c[0] + 2.5, cy - 19, c[2] - c[0] - 5, 38, `${dd(at)} ${tt(at)}`, true);
+    T((c[0] + c[1]) / 2, cy + 8.5, dd(at), 23.5, { f: 'din', a: 1 });
+    T((c[1] + c[2]) / 2, cy + 8.5, tt(at), 23.5, { f: 'din', a: 1 });
+  };
+
+  // ── шапка ──
+  T(258, 96, 'ПУТЕВОЙ ЛИСТ', 19, { f: 'bold' });
+  T(443, 97, series, 22, { f: 'bold', a: 1, w: 46 }); fill(421, 100, 44, 1.6); T(443, 116, 'серия', 12, { a: 1 });
+  T(474, 97, '№ ' + number, 22, { f: 'bold', w: 270 });
+  T(258, 122, 'легкового такси', 17.6, { f: 'bold' });
+  band(255, 135, 495, 25); T(258, 154, dateStr, 20.5, { w: 486 });
+  T(1159, 96, 'Форма разработана с учётом приказа Минтранса', 20.5, { f: 'dinBold', a: 2 });
+  T(1159, 121, 'России от 28.09.2022 № 390 (ред. от 05.05.2023).', 20.5, { f: 'dinBold', a: 2 });
+  // код ОКУД не ставим: форма — по приказу Минтранса № 390
+  frame(919.5, 146, 245, 34, 1); T(1042, 169, 'Коды', 16, { a: 1 });
+  [['Код по ОКПО', s.okpo], ['Телефон (вод.)', phoneFmt(s.driver_phone)], ['СНИЛС (вод.)', s.snils], ['ИНН (вод.)', s.driver_inn],
+    ['Гаражный номер', s.garage_number], ['Табельный номер', s.tabel_number]].forEach(([name, val], i) => {
+    const y = 180 + 32.4 * i;
+    T(910, y + 22, name, 16.6, { a: 2 }); T(1042, y + 22, val, 16.6, { a: 1, w: 230 });
+    if (i) fill(920, y - (i === 1 ? 1.7 : .7), 244, i === 1 ? 3.4 : 1.4);
+  });
+  frame(920, 180, 244, 32.4 * 6, 3.6);
+  T(1042, 392, 'пригородное, городское,', 16, { f: 'bold', a: 1 }); T(1042, 408, 'междугородное', 16, { f: 'bold', a: 1 });
+  fill(918, 423.5, 247, 1.2); T(1042, 438, 'вид сообщения', 12.6, { a: 1 });
+
+  // ── организация, машина, водитель ──
+  const line = (x1, x2, y) => fill(x1, y, x2 - x1, 1.2), addr = s.org_address || '';
+  const two = width(addr, 16.6) > 518 * 1.25;   // длинный адрес — в две строки помельче
+  T(228, two ? 192 : 209, org, 16.6, { w: 518 });
+  if (two) { const l = wrap(addr, 13.4, 518); T(228, 212, l[0], 13.4, { w: 518 }); T(228, 230, l.slice(1).join(' '), 13.4, { w: 518 }); }
+  else T(228, 230, addr, 16.6, { w: 518 });
+  T(107, 232, 'Организация', 16.6); line(224, 746, 235);
+  T(107, 260, `ОГРН(ИП): ${s.ogrnip || ''}`, 16.4, { w: 224 }); T(340, 260, `ИНН: ${s.inn || ''}`, 16.4, { w: 190 }); T(538, 260, `Тел.: ${s.org_phone || ''}`, 16.4, { w: 208 });
+  T(485, 281, 'наименование, адреса, ОГРН(ИП), ИНН, номер телефона', 12.6, { a: 1 });
+  T(107, 316, 'Марка автомобиля', 16.6); T(558, 316, s.vehicle_brand_model, 16.6, { a: 1, w: 370 }); line(371, 746, 319);
+  T(107, 342, 'Государственный номерной знак', 16.6); T(558, 342, s.vehicle_plate, 16.6, { a: 1, w: 370 }); line(371, 746, 345);
+  T(107, 370, 'Водитель', 16.6); T(485, 370, driver, 16.6, { a: 1, w: 518 }); line(224, 746, 373);
+  T(485, 386, 'фамилия, имя, отчество', 12.6, { a: 1 });
+  T(107, 422, 'Удостоверение №', 16.4); T(342, 422, s.license_series_number, 15.2, { a: 1, w: 168 }); line(256, 428, 425);
+  T(434, 422, 'Категория', 16.4); T(580, 422, s.license_class, 16.4, { a: 1, w: 118 }); line(520, 641, 425);
+  T(107, 447, 'Дата выдачи', 16.4); T(217, 447, s.license_issue_date ? s.license_issue_date + ' г.' : '', 16.4, { w: 165 });
+  T(392, 447, 'окончание', 16.4); T(485, 447, s.license_expiry ? s.license_expiry + ' г.' : '', 16.4, { w: 155 });
+  T(773, 425, 'Перевозка пассажиров и', 18.2, { f: 'bold', a: 1 }); T(773, 446, 'багажа легковым такси', 18.2, { f: 'bold', a: 1 });
+  T(107, 483, `ID ВОДИТЕЛЯ: ${s.driver_ext_id || ''}`, 25, { f: 'din', w: 290 });
+  T(410, 483, `ОСГОП: ${s.osgop || ''}`, 25, { f: 'din', w: 372 });
+  T(1163, 483, `Разрешение № ${s.permit_number || ''}`, 25, { f: 'din', a: 2, w: 366 });
+
+  // ── осмотры ──
+  const medSub = [s.med_org_name && 'Медицинская организация ' + s.med_org_name, s.med_license && 'Номер лицензии ' + s.med_license].filter(Boolean).map(x => x.toUpperCase());
   const dip = s.controller_diploma || '';
-  const techSub = !dip || dip.toLowerCase().startsWith('диплом') ? dip : 'Диплом № ' + dip;
-  const startShift = techAt || w.start_at;
-  // послесменный осмотр — как предсменный (приказ Минздрава № 266н, п. 25: ФИО медработника
-  // и медорганизация), строки ниже: 58pt
-  const postH = 58;
+  const techSub = dip ? [(dip.toLowerCase().startsWith('диплом') ? dip : 'Диплом № ' + dip).toUpperCase()] : [];
+  // организация, ФИО и печать — только когда осмотр отмечен (есть время): иначе в открытой
+  // смене послесменный осмотр выглядел бы уже пройденным
+  const check = (top, bottom, c, title, base, sub, at, role, person, stamp) => {
+    title.forEach((t, i) => T(114, base + 23.3 * i, t, 23.6, { f: 'din', w: c[0] - 122 }));
+    if (!at) return;
+    sub.forEach((t, i) => T(114, bottom - 12 - 14 * (sub.length - 1 - i), t, 13, { w: c[0] - 122 }));
+    const cy = (top + bottom) / 2, l = c[2] + 8, r = 1155, h = Math.min(126, bottom - top - 14);
+    dateTime(cy, c, at);
+    if (!stamp) { T((l + r) / 2, cy - 4, role, 17, { a: 1 }); T((l + r) / 2, cy + 19, person, 17, { f: 'bold', a: 1, w: r - l }); }
+    else if (stamp.r >= 1.6) pic(stamp.url, stamp.r, (l + r) / 2 - 172, cy - h / 2, 344, h);   // широкий штамп: ФИО уже в нём
+    else { T(l + 4, cy - 4, role, 16); T(l + 4, cy + 18, person, 16, { f: 'bold', w: r - l - h - 14 }); pic(stamp.url, stamp.r, r - h, cy - h / 2, h, h); }
+  };
+  const MED = 'Медицинский работник', TECH = 'Контролёр тех. состояния ТС';
+  const c1 = [466, 591, 719], c2 = [473, 604, 736];
+  check(491, 659, c1, ['ПРОШЕЛ ПРЕДСМЕННЫЙ', 'МЕДИЦИНСКИЙ ОСМОТР К', 'ИСПОЛНЕНИЮ ТРУДОВЫХ', 'ОБЯЗАННОСТЕЙ ДОПУЩЕН'], 530, medSub, medAt, MED, s.medic_name, stM);
+  check(678, 832, c1, ['КОНТРОЛЬ ТЕХНИЧЕСКОГО', 'СОСТОЯНИЯ ТРАНСПОРТНОГО', 'СРЕДСТВА ПРОЙДЕН'], 729, techSub, techAt, TECH, s.controller_name, stT);
+  T(113, 864, 'Начало смены', 16.6, { f: 'bold' }); dateTime(858, c1, techAt || w.start_at);
+  T(113, 917, 'Выезд с парковки', 16.6, { f: 'bold' }); dateTime(910, c1, w.start_at);
+  T(113, 969, 'Показание одометра км', 16.6, { f: 'bold' }); T(592, 971, w.odometer_start ?? s.odometer_start, 25, { f: 'din', a: 1 });
+  T(940, 894, 'ВЫПУСК НА ЛИНИЮ', 28, { f: 'serif', a: 1 }); T(940, 945, 'РАЗРЕШЕН', 47, { f: 'serif', a: 1 });
+  grid([102, 1163], [491, 659]); grid([102, 1163], [678, 832]);
+  c1.forEach((x, i) => { V(x, 491, 659); V(x, 678, i === 1 ? 936 : 988); });
+  V(102, 832, 988); [884, 936, 988].forEach(y => H(102, 719, y));
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист ${v(series)} № ${v(number)}</title>
+  // ── памятка ──
+  const memo = '(приказ Минтранса России от 14.04.2026 № 160). Смена на легковом такси — не более 12 часов. Управление — не более 9 часов в сутки, 56 часов в неделю, 90 часов за две недели подряд. Не позже чем через 4 ч 30 мин управления — специальный перерыв не менее 45 минут (можно разделить: сначала не менее 15, затем не менее 30 минут). При смене более 4 часов — перерыв для отдыха и питания от 30 минут до 2 часов. Ежедневный отдых — не менее 11 часов, еженедельный — не менее 45 часов. При неисправностях (поломка, неработающий фонарь, повреждённые «шашечки»), отсутствии документов прекратите заказы, вернитесь в автопарк и сообщите механику. Это предотвратит штрафы и обеспечит безопасность!';
+  const ind = width('ПАМЯТКА ВОДИТЕЛЮ ', 12.6, 'bold');
+  T(103, 1004, 'ПАМЯТКА ВОДИТЕЛЮ', 12.6, { f: 'bold' });
+  wrap(memo, 12.6, 1060, 1060 - ind).forEach((t, i) => T(i ? 103 : 103 + ind, 1004 + 14.4 * i, t, 12.6));
+
+  // ── водитель, подпись, перерывы ──
+  T(114, 1096, 'ВОДИТЕЛЬ:', 21, { f: 'din' }); T(222, 1097, driver, 22.5, { f: 'bold', w: 562 }); T(802, 1096, 'ПОДПИСЬ:', 21, { f: 'din' });
+  grid([102, 792, 1163], [1070, 1108]);
+  if (sigSize && sigSize[1] > 0) pic(opt.sig, sigSize[0] / sigSize[1], 905, 1044, 250, 84);
+  T(632, 1136, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', 25, { f: 'din', a: 1 });
+  grid([102, 368, 632, 896, 1163], [1146, 1176, 1212]);
+  ['ПЕРЕРЫВ НАЧАТ', 'ПЕРЕРЫВ ОКОНЧЕН', 'ОБЕД НАЧАТ', 'ОБЕД ОКОНЧЕН'].forEach((t, i) => T(235 + 264.5 * i, 1169, t, 22, { f: 'din', a: 1 }));
+
+  // ── после смены ──
+  check(1224, 1372, c2, ['ПРОШЕЛ ПОСЛЕСМЕННЫЙ', 'МЕДИЦИНСКИЙ ОСМОТР'], 1275, medSub, s.post_med_at, MED, s.medic_name, stM2);
+  check(1372, 1511, c2, ['ПРОШЕЛ ПОСЛЕСМЕННЫЙ', 'ТЕХНИЧЕСКИЙ ОСМОТР'], 1426, techSub, s.post_tech_at, TECH, s.controller_name, stT2);
+  T(114, 1544, 'Возвращение на парковку', 16.6, { f: 'bold' }); dateTime(1538, c2, s.returned_at);
+  T(114, 1596, 'Окончание смены', 16.6, { f: 'bold' }); dateTime(1591, c2, w.closed_at);
+  T(114, 1654, 'Показание одометра км', 16.6, { f: 'bold' }); T(604, 1656, w.odometer_end, 25, { f: 'din', a: 1 });
+  grid([102, 1163], [1224, 1372, 1511]);
+  V(102, 1511, 1677); V(c2[0], 1224, 1677); V(c2[1], 1224, 1617); V(c2[2], 1224, 1677);
+  [1565, 1617, 1677].forEach(y => H(102, 736, y));
+  T(1163, 1721, org, 16.6, { a: 2, w: 1060 }); T(1163, 1743, '390', 16.6, { a: 2 });
+
+  // QR — в общий рисунок
+  let qr = ''; const m = 128 / qrN;
+  for (let r = 0; r < qrN; r++) for (let c = 0; c < qrN; c++) if (q.isDark(r, c)) qr += `M${(886 + c * m).toFixed(2)} ${(1531 + r * m).toFixed(2)}h${(m + .05).toFixed(2)}v${(m + .05).toFixed(2)}h-${(m + .05).toFixed(2)}z`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2532" height="3581" viewBox="0 0 1266 1790.5">${R(0, 0, 1266, 1791, '#fff')}${wbBackground()}${under}${lines}`
+    + `<svg x="103" y="73" width="121" height="91" viewBox="0 0 242 182">${WB_TAXI}</svg>${R(880, 1525, 140, 140, '#fff')}<path d="${qr}" fill="#000"/></svg>`;
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Путевой лист ${esc(series)} № ${esc(number)}</title>
 <style>
-  @page{size:A4;margin:20pt 24pt 18pt}
+  ${WB_FONTS.map(([fam, weight, n]) => `@font-face{font-family:"${fam}";font-weight:${weight};src:url("${wbFontUrl(n)}")}`).join('\n  ')}
+  @page{size:A4;margin:0}
   *{box-sizing:border-box}
-  body{margin:0;font-family:"DejaVu Sans",Arial,sans-serif;font-size:7.5pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .page{width:547pt;margin:0 auto}
-  .r{display:flex}
-  .c{border:.5pt solid #616161;padding:3pt 4pt;display:flex;align-items:center;line-height:1.15;white-space:pre-line;min-width:0;overflow:hidden}
-  .c.ctr{justify-content:center;text-align:center}
-  .c.b{font-weight:bold}
-  .mark{border:.7pt solid #1e4fa3;border-radius:2pt;padding:3pt;display:flex;align-items:center;width:100%;height:100%}
-  @media screen{body{background:#eee;padding:16px}.page{background:#fff;padding:20pt 24pt;box-shadow:0 1px 6px rgba(0,0,0,.2)}}
-  ${opt.embed ? '@media screen{body{background:#fff;padding:0}.page{width:595pt;box-shadow:none}}' : ''}
-</style></head><body><div class="page">
-
-<div class="r" style="align-items:flex-start">
-  <div style="flex:5">
-    <div><b style="font-size:11pt">ПУТЕВОЙ ЛИСТ&nbsp;&nbsp;</b><span style="font-size:7pt">серия </span><b style="font-size:11pt">${v(series)}&nbsp;&nbsp;№ ${v(number)}</b></div>
-    <div style="font-size:8pt">легкового такси</div>
-    <div style="font-size:9pt;font-weight:bold;margin-top:4pt">${dateStr}</div>
-  </div>
-  <div style="flex:6;display:flex;flex-direction:column;align-items:flex-end">
-    <div style="font-size:7pt;text-align:right;line-height:1.2">ФОРМА ПУТЕВОГО ЛИСТА РАЗРАБОТАНА В СООТВЕТСТВИИ<br>С ПРИКАЗОМ МИНТРАНСА РОССИИ № 390 ОТ 28.09.2022 г.</div>
-    <div style="width:190pt;margin-top:4pt">
-      ${r(c(1, 'Коды', { b: 1, ctr: 1, fs: 7 }))}
-      ${r(c(3, 'ОКПО', { fs: 6.5 }), c(2, v(s.okpo), { ctr: 1 }))}
-    </div>
-  </div>
-</div>
-<div style="height:6pt"></div>
-
-${r(c(1, v(org), { b: 1, ctr: 1, fs: 8 }))}
-<div class="r">
-  ${c(7, 'Организация: ' + v(orgDetails), { fs: 7, h: 45 })}
-  <div style="flex:5;display:flex;flex-direction:column">
-    ${r(c(3, 'Телефон (вод.)', { fs: 6.5, h: 15 }), c(4, v(phoneFmt(s.driver_phone)), { fs: 7, ctr: 1, h: 15 }))}
-    ${r(c(3, 'СНИЛС (вод.)', { fs: 6.5, h: 15 }), c(4, v(s.snils), { fs: 7, ctr: 1, h: 15 }))}
-    ${r(c(3, 'ИНН (вод.)', { fs: 6.5, h: 15 }), c(4, v(s.driver_inn), { fs: 7, ctr: 1, h: 15 }))}
-  </div>
-</div>
-${r(c(3, 'Марка автомобиля', { fs: 7 }), c(5, v(s.vehicle_brand_model), { b: 1, fs: 8 }), c(2, 'Гаражный номер', { fs: 6.5 }), c(2, v(s.garage_number), { ctr: 1 }))}
-${r(c(3, 'Государственный номерной знак', { fs: 7 }), c(5, v(s.vehicle_plate), { b: 1, fs: 8 }), c(2, 'Табельный номер', { fs: 6.5 }), c(2, v(s.tabel_number), { ctr: 1 }))}
-${r(c(3, 'Водитель', { fs: 7 }), c(9, v(s.full_name || w.driver_name), { b: 1, fs: 8 }))}
-${r(c(3, 'Удостоверение №', { fs: 7 }), c(5, v(s.license_series_number), { fs: 8 }), c(1, 'Категория', { fs: 5.5 }), c(1, v(s.license_class), { ctr: 1 }), c(2, 'Перевозка пассажиров\nи багажа легковым такси', { fs: 6, ctr: 1 }))}
-${r(c(2, 'Дата выдачи', { fs: 7 }), c(2, v(s.license_issue_date), { ctr: 1 }), c(1, 'оконч.', { fs: 6.5 }), c(2, v(s.license_expiry), { ctr: 1 }), c(4, 'пригородное, городское, междугороднее\nвид сообщения', { fs: 6, ctr: 1 }))}
-${r(c(2, 'ID ВОДИТЕЛЯ', { fs: 6.5, b: 1 }), c(3, v(s.driver_ext_id), { ctr: 1 }), c(1, 'ОСГОП', { fs: 6.5, b: 1 }), c(3, v(s.osgop), { fs: 7, ctr: 1 }), c(2, 'Разрешение №', { fs: 6.5, b: 1 }), c(2, v(s.permit_number), { ctr: 1 }))}
-
-${checkRow('ПРОШЕЛ ПРЕДСМЕННЫЙ МЕДИЦИНСКИЙ ОСМОТР К ИСПОЛНЕНИЮ ТРУДОВЫХ ОБЯЗАННОСТЕЙ ДОПУЩЕН', medSub, medAt, 'Мед. работник', s.medic_name, stM)}
-${checkRow('КОНТРОЛЬ ТЕХНИЧЕСКОГО СОСТОЯНИЯ ТРАНСПОРТНОГО СРЕДСТВА ПРОЙДЕН', techSub, techAt, 'Контролёр', s.controller_name, stT)}
-<div class="r">
-  <div style="flex:9;display:flex;flex-direction:column">
-    ${r(c(5, 'Начало смены', { fs: 7, h: 20 }), c(2, dd(startShift), { ctr: 1, h: 20 }), c(2, tt(startShift), { ctr: 1, h: 20 }))}
-    ${r(c(5, 'Выезд с парковки', { fs: 7, h: 20 }), c(2, dd(w.start_at), { ctr: 1, h: 20 }), c(2, tt(w.start_at), { ctr: 1, h: 20 }))}
-    ${r(c(5, 'Показание одометра, км', { fs: 7, h: 20 }), c(4, v(w.odometer_start ?? s.odometer_start ?? ''), { b: 1, ctr: 1, h: 20 }))}
-  </div>
-  <div class="c ctr" style="flex:4;height:60pt;flex-direction:column;padding:6pt">
-    <div style="font-size:9pt">ВЫПУСК НА ЛИНИЮ</div><div style="font-size:16pt;font-weight:bold;color:#0d2f7a">РАЗРЕШЕН</div>
-  </div>
-</div>
-<div style="height:4pt"></div>
-<div class="c" style="font-size:6.2pt;line-height:1.2;padding:4pt;display:block">ПАМЯТКА ВОДИТЕЛЮ (приказ Минтранса России от 14.04.2026 № 160). Смена на легковом такси — не более 12 часов. Управление — не более 9 часов в сутки, 56 часов в неделю, 90 часов за две недели подряд. Не позже чем через 4 ч 30 мин управления — специальный перерыв не менее 45 минут (можно разделить: сначала не менее 15, затем не менее 30 минут). При смене более 4 часов — перерыв для отдыха и питания от 30 минут до 2 часов. Ежедневный отдых — не менее 11 часов, еженедельный — не менее 45 часов. При неисправностях (поломка, неработающий фонарь, повреждённые «шашечки»), отсутствии документов прекратите заказы, вернитесь в автопарк и сообщите механику. Это предотвратит штрафы и обеспечит безопасность!</div>
-<div style="height:4pt"></div>
-${r(c(2, 'ВОДИТЕЛЬ', { b: 1, fs: 7, h: 32 }), c(6, v(s.full_name || w.driver_name), { b: 1, fs: 8, h: 32 }), c(2, 'ПОДПИСЬ', { fs: 7, ctr: 1, h: 32 }), `<div class="c ctr" style="flex:2;height:32pt;padding:1pt">${opt.sig ? `<img src="${opt.sig}" alt="подпись" style="max-width:100%;max-height:100%;object-fit:contain">` : ''}</div>`)}
-${r(c(1, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', { b: 1, ctr: 1, fs: 7 }))}
-${r(c(1, 'ПЕРЕРЫВ НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ПЕРЕРЫВ ОКОНЧЕН', { fs: 6.5, ctr: 1 }), c(1, 'ОБЕД НАЧАТ', { fs: 6.5, ctr: 1 }), c(1, 'ОБЕД ОКОНЧЕН', { fs: 6.5, ctr: 1 }))}
-${r(c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }), c(1, '', { h: 18 }))}
-<div class="r">
-  <div style="flex:9;display:flex;flex-direction:column">
-    ${checkRow('ПРОШЕЛ ПОСЛЕСМЕННЫЙ МЕДИЦИНСКИЙ ОСМОТР', s.med_org_name ? 'Мед. организация ' + s.med_org_name : '', s.post_med_at, 'Мед. работник', s.medic_name, stM2, postH)}
-    ${checkRow('ПРОШЕЛ ПОСЛЕСМЕННЫЙ ТЕХНИЧЕСКИЙ ОСМОТР', techSub, s.post_tech_at, 'Контролёр', s.controller_name, stT2, postH)}
-    ${r(c(5, 'Возвращение на парковку', { fs: 7, h: 20 }), c(2, dd(s.returned_at), { ctr: 1, h: 20 }), c(2, tt(s.returned_at), { ctr: 1, h: 20 }))}
-    ${r(c(5, 'Окончание смены', { fs: 7, h: 20 }), c(2, dd(w.closed_at), { ctr: 1, h: 20 }), c(2, tt(w.closed_at), { ctr: 1, h: 20 }))}
-    ${r(c(5, 'Показание одометра, км', { fs: 7, h: 20 }), c(4, v(w.odometer_end ?? ''), { b: 1, ctr: 1, h: 20 }))}
-  </div>
-  <div class="c ctr" style="flex:4;height:${postH * 2 + 60}pt;flex-direction:column;padding:6pt">
-    <div style="width:90pt;height:90pt">${qrSvg}</div>
-    <div style="font-size:6.5pt;margin-top:3pt">${v(series)} № ${v(number)}</div>
-  </div>
-</div>
-<div style="height:6pt"></div>
-<div class="r" style="justify-content:space-between;font-size:7pt"><div style="flex:1">${v(org.toUpperCase())}</div><div>Форма по приказу № 390 от 28.09.2022</div></div>
+  body{margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .page{position:relative;width:794px;height:1122px;overflow:hidden;background:#fff;margin:0 auto}
+  .page img{position:absolute;display:block}
+  .t{position:absolute;white-space:pre;height:0}
+  @media screen{body{background:${opt.embed ? '#fff' : '#eee'}}}
+</style></head><body><div class="page"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg).replace(/'/g, '%27')}" alt="" style="left:0;top:0;width:794px;height:1123px">
+${html}
 </div></body></html>`;
 }
 
@@ -2536,7 +2637,7 @@ async function openWaybill(w) {
       const h = Math.max(fr.contentDocument.querySelector('.page')?.offsetHeight || 0, 600) + 8;
       fr.style.height = h + 'px'; fr.style.transform = `scale(${k})`; box.style.height = Math.ceil(h * k) + 'px';
     };
-    await Promise.all([...fr.contentDocument.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    await wbReady(fr.contentDocument);
     fit(); addEventListener('resize', fit);
   } catch (e) { box.innerHTML = `<div class="muted" style="padding:24px;text-align:center">Лист не открылся: ${esc(errMsg(e))}</div>`; }
 
