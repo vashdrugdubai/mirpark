@@ -2370,6 +2370,30 @@ const loadWbFonts = () => WB_FONTS_P ||= Promise.all(WB_FONTS.map(async ([fam, w
   document.fonts.add(await f.load());
 })).catch(() => { WB_FONTS_P = null; });   // нет связи — лист откроется обычным шрифтом
 
+/// Подпись приходит на белом фоне — убираем его, чтобы не закрывать рамку и памятку.
+/// → { url, r: ширина/высота } или null.
+const wbSignature = url => new Promise(ok => {
+  const i = new Image();
+  i.onerror = () => ok(null);
+  i.onload = () => {
+    const W = i.naturalWidth, H = i.naturalHeight;
+    if (!W || !H) return ok(null);
+    try {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      const im = g.getImageData(0, 0, W, H), d = im.data;
+      for (let k = 0; k < d.length; k += 4) {
+        const a = 255 - Math.min(d[k], d[k + 1], d[k + 2]);   // насколько точка темнее белого
+        if (a) for (let j = 0; j < 3; j++) d[k + j] = 255 - (255 - d[k + j]) * 255 / a;
+        d[k + 3] = d[k + 3] * a / 255;
+      }
+      g.putImageData(im, 0, 0);
+      ok({ url: c.toDataURL('image/png'), r: W / H });
+    } catch { ok({ url, r: W / H }); }
+  };
+  i.src = url;
+});
+
 /// Лист в рамке готов: картинки и шрифты загрузились.
 const wbReady = doc => Promise.all([
   ...[...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })),
@@ -2419,7 +2443,7 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
     const sz = await imgSize(e.stamp_url);
     return sz && sz[1] > 0 ? { url: e.stamp_url, r: sz[0] / sz[1] } : null;
   };
-  const sigSize = opt.sig ? await imgSize(opt.sig) : null;
+  const sig = opt.sig ? await wbSignature(opt.sig) : null;
   // печати после смены — те же, только при отметке водителя после смены
   const [stM, stT, stM2, stT2] = await Promise.all([
     stampOf(s.medic_name, medAt), stampOf(s.controller_name, techAt),
@@ -2566,7 +2590,7 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   // ── водитель, подпись, перерывы ──
   T(114, 1096, 'ВОДИТЕЛЬ:', 21, { f: 'din' }); T(222, 1097, driver, 22.5, { f: 'bold', w: 562 }); T(802, 1096, 'ПОДПИСЬ:', 21, { f: 'din' });
   grid([102, 792, 1163], [1070, 1108]);
-  if (sigSize && sigSize[1] > 0) pic(opt.sig, sigSize[0] / sigSize[1], 905, 1044, 250, 84);
+  if (sig) pic(sig.url, sig.r, 905, 1052, 250, 74);
   T(632, 1136, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', 25, { f: 'din', a: 1 });
   grid([102, 368, 632, 896, 1163], [1146, 1176, 1212]);
   ['ПЕРЕРЫВ НАЧАТ', 'ПЕРЕРЫВ ОКОНЧЕН', 'ОБЕД НАЧАТ', 'ОБЕД ОКОНЧЕН'].forEach((t, i) => T(235 + 264.5 * i, 1169, t, 22, { f: 'din', a: 1 }));
