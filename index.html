@@ -2361,7 +2361,7 @@ const imgSize = url => new Promise(ok => {
 const WB_FONTS = [
   ['WB Sans', 400, 'LiberationSans-Regular'], ['WB Sans', 700, 'LiberationSans-Bold'],
   ['WB Serif', 700, 'LiberationSerif-Bold'],
-  ['WB Din', 400, 'RobotoCondensed-Regular'], ['WB Din', 700, 'RobotoCondensed-Bold'],
+  ['WB Din', 400, 'MirParkSheetDin-Regular'], ['WB Din', 700, 'RobotoCondensed-Bold'],
 ];
 const wbFontUrl = n => new URL(`fonts/${n}.ttf`, location.href.split('#')[0]).href;
 let WB_FONTS_P = null;
@@ -2413,9 +2413,9 @@ function wbBackground() {
   if (WB_BG) return WB_BG;
   const k = y => Math.abs(Math.sin(y / 1791 * Math.PI * 3));
   let teal = '', lilac = '';
-  for (let i = -6; i < 305; i++) teal += wbWave(0, 1266, i * 6, 6.5 + 5 * k(i * 6), 49, 1 + (((i * .06) % 2) + 2) % 2);
-  for (let i = -26; i < 102; i++) lilac += wbWave(0, 1266, i * 18, 9 + 5 * k(i * 18), 57, 1 + (((i * .3) % 2) + 2) % 2, .3);
-  return WB_BG = `<g fill="none" stroke-width=".8"><path d="${teal}" stroke="#c3e2e6"/><path d="${lilac}" stroke="#dcd4ec"/></g>`;
+  for (let i = -6; i < 305; i++) teal += wbWave(0, 1266, i * 6, 7 + 5 * k(i * 6), 49, 1 + (((i * .1) % 2) + 2) % 2);
+  for (let i = -26; i < 102; i++) lilac += wbWave(0, 1266, i * 18, 10 + 5 * k(i * 18), 57, 1 + (((i * .36) % 2) + 2) % 2, .3);
+  return WB_BG = `<g fill="none" stroke-width=".9"><path d="${teal}" stroke="#b4dade"/><path d="${lilac}" stroke="#c9b9e4"/></g>`;
 }
 /// Жёлтое такси в шапке — свой рисунок (тот же, что в приложении).
 const WB_TAXI = `<path d="M88 22 L94 2 Q95 0 98 0 L146 0 Q149 0 150 2 L156 22 Z" fill="#f7b80c"/><path d="M100 5h8v6h-8zM116 5h8v6h-8zM132 5h8v6h-8zM108 11h8v6h-8zM124 11h8v6h-8zM140 11h6v6h-6zM97 11h3v6h-3z" fill="#1b1b1b"/><path d="M24 150h40v26q0 6-6 6H30q-6 0-6-6zM178 150h40v26q0 6-6 6h-28q-6 0-6-6z" fill="#17181a"/><path d="M66 24 Q121 14 176 24 Q184 26 188 34 L210 78 L32 78 L54 34 Q58 26 66 24Z" fill="#f2ae08"/><path d="M70 30 Q121 21 172 30 Q178 31 181 37 L199 74 L43 74 L61 37 Q64 31 70 30Z" fill="#2b343c"/><path d="M74 32 L104 28 L82 74 L48 74Z" fill="#5a6974"/><path d="M78 58q0-9 9-9h12q9 0 9 9v16H78zM134 58q0-9 9-9h12q9 0 9 9v16h-30z" fill="#1c2329"/><path d="M2 58 Q4 50 16 50 Q28 50 30 58 L31 68 L6 68 Q0 66 2 58ZM240 58 Q238 50 226 50 Q214 50 212 58 L211 68 L236 68 Q242 66 240 58Z" fill="#f7b80c"/><path d="M34 74 H208 Q226 84 230 104 L232 150 Q232 162 220 164 L22 164 Q10 162 10 150 L12 104 Q16 84 34 74Z" fill="#fcc419"/><path d="M44 78 H198 Q210 86 214 98 L160 94 Q121 90 82 94 L28 98 Q32 86 44 78Z" fill="#ffd65a"/><path d="M16 100 L58 108 Q66 112 62 120 Q58 124 48 124 L24 122 Q16 118 16 100ZM226 100 L184 108 Q176 112 180 120 Q184 124 194 124 L218 122 Q226 118 226 100Z" fill="#2a2f35"/><path d="M22 105 L46 110 Q50 116 44 119 L28 118 Q22 114 22 105ZM220 105 L196 110 Q192 116 198 119 L214 118 Q220 114 220 105Z" fill="#eef4f8"/><path d="M76 102 H166 Q174 102 172 110 L164 128 Q161 134 154 134 H88 Q81 134 78 128 L70 110 Q68 102 76 102Z" fill="#c9ced3"/><path d="M78 105 H164 Q170 105 168 110 L161 126 Q159 131 153 131 H89 Q83 131 81 126 L74 110 Q72 105 78 105Z" fill="#15171a"/><path d="M76 111h90v2H76zM78 117h86v2H78zM81 123h80v2H81z" fill="#4a5056"/><path d="M18 134 L52 138 L58 154 L26 156 Q18 150 18 134ZM224 134 L190 138 L184 154 L216 156 Q224 150 224 134Z" fill="#24282c"/><path d="M36 142h12v8H36zM194 142h12v8h-12z" fill="#dfe6ea"/><path d="M66 144 H176 L168 158 H74Z" fill="#24282c"/><path d="M92 138h58v12H92z" fill="#ffffff"/>`;
@@ -2499,7 +2499,7 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
     for (let j = 0; j < 2; j++) a += wbWave(x, x + bw, cy, h * .47, 3.4, 1 + j) + wbWave(x, x + bw, cy, h * .3, 4.3, 1 + j);
     for (let j = 0; j < 4; j++) b += wbWave(x, x + bw, cy, h * .42, 31, 1 + j * .5);
     under += R(x, y - m, bw, h + 2 * m, '#fcfefe') + R(x, y, bw, h, '#eaf6f7')
-      + `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${bw}" height="${h}"/></clipPath><g clip-path="url(#${id})" fill="none" stroke-width=".8"><path d="${a}" stroke="#aed8dd"/><path d="${b}" stroke="#c9c3e4"/></g>`;
+      + `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${bw}" height="${h}"/></clipPath><g clip-path="url(#${id})" fill="none" stroke-width=".8"><path d="${a}" stroke="#a3d3d9"/><path d="${b}" stroke="#b9aede"/></g>`;
     if (!micro) return;
     const n = Math.max(1, Math.floor(bw / width(label + ' · ', 4.6))), line = Array(n).fill(label).join(' · ');
     for (const by of [y - 1.6, y + h + 5]) under += `<text x="${x + bw / 2}" y="${by}" font-family="Arial,sans-serif" font-size="4.6" text-anchor="middle" fill="#8a9a9e">${esc(line)}</text>`;
@@ -2507,8 +2507,8 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   const dateTime = (cy, c, at) => {
     if (!at) return;
     band(c[0] + 2.5, cy - 19, c[2] - c[0] - 5, 38, `${dd(at)} ${tt(at)}`, true);
-    T((c[0] + c[1]) / 2, cy + 8.5, dd(at), 23.5, { f: 'din', a: 1 });
-    T((c[1] + c[2]) / 2, cy + 8.5, tt(at), 23.5, { f: 'din', a: 1 });
+    T((c[0] + c[1]) / 2, cy + 8.5, dd(at), 22, { f: 'din', a: 1 });
+    T((c[1] + c[2]) / 2, cy + 8.5, tt(at), 22, { f: 'din', a: 1 });
   };
 
   // ── шапка ──
@@ -2549,9 +2549,9 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   T(107, 447, 'Дата выдачи', 16.4); T(217, 447, s.license_issue_date ? s.license_issue_date + ' г.' : '', 16.4, { w: 165 });
   T(392, 447, 'окончание', 16.4); T(485, 447, s.license_expiry ? s.license_expiry + ' г.' : '', 16.4, { w: 155 });
   T(773, 425, 'Перевозка пассажиров и', 18.2, { f: 'bold', a: 1 }); T(773, 446, 'багажа легковым такси', 18.2, { f: 'bold', a: 1 });
-  T(107, 483, `ID ВОДИТЕЛЯ: ${s.driver_ext_id || ''}`, 25, { f: 'din', w: 290 });
-  T(410, 483, `ОСГОП: ${s.osgop || ''}`, 25, { f: 'din', w: 372 });
-  T(1163, 483, `Разрешение № ${s.permit_number || ''}`, 25, { f: 'din', a: 2, w: 366 });
+  T(107, 483, `ID ВОДИТЕЛЯ: ${s.driver_ext_id || ''}`, 24, { f: 'din', w: 290 });
+  T(414, 483, `ОСГОП: ${s.osgop || ''}`, 24, { f: 'din', w: 372 });
+  T(1163, 483, `Разрешение № ${s.permit_number || ''}`, 24, { f: 'din', a: 2, w: 366 });
 
   // ── осмотры ──
   const medSub = [s.med_org_name && 'Медицинская организация ' + s.med_org_name, s.med_license && 'Номер лицензии ' + s.med_license].filter(Boolean).map(x => x.toUpperCase());
@@ -2559,14 +2559,18 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   const techSub = dip ? [(dip.toLowerCase().startsWith('диплом') ? dip : 'Диплом № ' + dip).toUpperCase()] : [];
   // организация, ФИО и печать — только когда осмотр отмечен (есть время): иначе в открытой
   // смене послесменный осмотр выглядел бы уже пройденным
-  const check = (top, bottom, c, title, base, sub, at, role, person, stamp) => {
+  // размеры печатей — как на прежнем бланке: до смены широкая 164×70 pt, круглая 62 pt;
+  // после смены широкая до 54 pt в высоту, круглая 40 pt (1 pt = 2,127 клетки сетки)
+  const check = (top, bottom, c, title, base, sub, at, role, person, stamp, post) => {
     title.forEach((t, i) => T(114, base + 23.3 * i, t, 23.6, { f: 'din', w: c[0] - 122 }));
     if (!at) return;
-    sub.forEach((t, i) => T(114, bottom - 12 - 14 * (sub.length - 1 - i), t, 13, { w: c[0] - 122 }));
-    const cy = (top + bottom) / 2, l = c[2] + 8, r = 1155, h = Math.min(126, bottom - top - 14);
+    // длинное название медорганизации — в две строки, а не мельче
+    const subs = sub.flatMap(t => width(t, 13) > (c[0] - 122) * 1.08 ? (l => l.length > 2 ? [l[0], l.slice(1).join(' ')] : l)(wrap(t, 13, c[0] - 122)) : [t]);
+    subs.forEach((t, i) => T(114, bottom - 12 - 14 * (subs.length - 1 - i), t, 13, { w: c[0] - 122 }));
+    const cy = (top + bottom) / 2, l = c[2] + 8, r = 1155, h = post ? 85 : 132;
     dateTime(cy, c, at);
     if (!stamp) { T((l + r) / 2, cy - 4, role, 17, { a: 1 }); T((l + r) / 2, cy + 19, person, 17, { f: 'bold', a: 1, w: r - l }); }
-    else if (stamp.r >= 1.6) pic(stamp.url, stamp.r, (l + r) / 2 - 172, cy - h / 2, 344, h);   // широкий штамп: ФИО уже в нём
+    else if (stamp.r >= 1.6) { const ww = post ? 411 : 349, wh = post ? 115 : 149; pic(stamp.url, stamp.r, (l + r) / 2 - ww / 2, cy - wh / 2, ww, wh); }   // широкий штамп: ФИО уже в нём
     else { T(l + 4, cy - 4, role, 16); T(l + 4, cy + 18, person, 16, { f: 'bold', w: r - l - h - 14 }); pic(stamp.url, stamp.r, r - h, cy - h / 2, h, h); }
   };
   const MED = 'Медицинский работник', TECH = 'Контролёр тех. состояния ТС';
@@ -2588,7 +2592,7 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   wrap(memo, 12.6, 1060, 1060 - ind).forEach((t, i) => T(i ? 103 : 103 + ind, 1004 + 14.4 * i, t, 12.6));
 
   // ── водитель, подпись, перерывы ──
-  T(114, 1096, 'ВОДИТЕЛЬ:', 21, { f: 'din' }); T(222, 1097, driver, 22.5, { f: 'bold', w: 562 }); T(802, 1096, 'ПОДПИСЬ:', 21, { f: 'din' });
+  T(114, 1096, 'ВОДИТЕЛЬ:', 20, { f: 'din' }); T(226, 1097, driver, 22.5, { f: 'bold', w: 558 }); T(802, 1096, 'ПОДПИСЬ:', 20, { f: 'din' });
   grid([102, 792, 1163], [1070, 1108]);
   if (sig) pic(sig.url, sig.r, 905, 1052, 250, 74);
   T(632, 1136, 'РАЗДЕЛЕНИЕ РАБОЧЕГО ДНЯ (СМЕНЫ)', 25, { f: 'din', a: 1 });
@@ -2596,8 +2600,8 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   ['ПЕРЕРЫВ НАЧАТ', 'ПЕРЕРЫВ ОКОНЧЕН', 'ОБЕД НАЧАТ', 'ОБЕД ОКОНЧЕН'].forEach((t, i) => T(235 + 264.5 * i, 1169, t, 22, { f: 'din', a: 1 }));
 
   // ── после смены ──
-  check(1224, 1372, c2, ['ПРОШЕЛ ПОСЛЕСМЕННЫЙ', 'МЕДИЦИНСКИЙ ОСМОТР'], 1275, medSub, s.post_med_at, MED, s.medic_name, stM2);
-  check(1372, 1511, c2, ['ПРОШЕЛ ПОСЛЕСМЕННЫЙ', 'ТЕХНИЧЕСКИЙ ОСМОТР'], 1426, techSub, s.post_tech_at, TECH, s.controller_name, stT2);
+  check(1224, 1372, c2, ['ПРОШЕЛ ПОСЛЕСМЕННЫЙ', 'МЕДИЦИНСКИЙ ОСМОТР'], 1275, medSub, s.post_med_at, MED, s.medic_name, stM2, true);
+  check(1372, 1511, c2, ['ПРОШЕЛ ПОСЛЕСМЕННЫЙ', 'ТЕХНИЧЕСКИЙ ОСМОТР'], 1426, techSub, s.post_tech_at, TECH, s.controller_name, stT2, true);
   T(114, 1544, 'Возвращение на парковку', 16.6, { f: 'bold' }); dateTime(1538, c2, s.returned_at);
   T(114, 1596, 'Окончание смены', 16.6, { f: 'bold' }); dateTime(1591, c2, w.closed_at);
   T(114, 1654, 'Показание одометра км', 16.6, { f: 'bold' }); T(604, 1656, w.odometer_end, 25, { f: 'din', a: 1 });
