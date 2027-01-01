@@ -2426,12 +2426,13 @@ const WB_TAXI = `<path d="M88 22 L94 2 Q95 0 98 0 L146 0 Q149 0 150 2 L156 22 Z"
 /// стоят в листе, и только если отметка есть.
 async function waybillPrintHtml(w, s, qrData, opt = {}) {
   await Promise.all([loadEmps().catch(() => []), loadQrLib(), loadWbFonts()]);
-  const dd = x => x ? new Date(x).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
-  const tt = x => x ? new Date(x).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+  // время на листе — всегда московское, где бы его ни открыли (телефон в другом поясе показывал своё)
+  const TZ = 'Europe/Moscow';
+  const dd = x => x ? new Date(x).toLocaleDateString('ru-RU', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  const tt = x => x ? new Date(x).toLocaleTimeString('ru-RU', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
   const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-  const day = x => { const d = new Date(x); return `«${String(d.getDate()).padStart(2, '0')}» ${months[d.getMonth()]} ${d.getFullYear()} г.`; };
-  const st = new Date(w.start_at), en = new Date(w.end_at);
-  const dateStr = st.toDateString() === en.toDateString() ? day(w.start_at) : `${day(w.start_at)} - ${day(w.end_at)}`;
+  const day = x => { const [d, m, y] = dd(x).split('.'); return `«${d}» ${months[m - 1]} ${y} г.`; };
+  const dateStr = dd(w.start_at) === dd(w.end_at) ? day(w.start_at) : `${day(w.start_at)} - ${day(w.end_at)}`;
   const series = s.series || 'МП', number = w.number || s.number || '';
   const org = s.org_full_name || s.ip_name || '', driver = s.full_name || w.driver_name || '';
   const medAt = s.med_check_at, techAt = s.tech_check_at;
@@ -2554,9 +2555,13 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
   T(1163, 483, `Разрешение № ${s.permit_number || ''}`, 24, { f: 'din', a: 2, w: 366 });
 
   // ── осмотры ──
-  const medSub = [s.med_org_name && 'Медицинская организация ' + s.med_org_name, s.med_license && 'Номер лицензии ' + s.med_license].filter(Boolean).map(x => x.toUpperCase());
-  const dip = s.controller_diploma || '';
-  const techSub = dip ? [(dip.toLowerCase().startsWith('диплом') ? dip : 'Диплом № ' + dip).toUpperCase()] : [];
+  // парки вписывают в карточку и само название поля («Медицинская организация ООО…», «№ 21ДПП…») —
+  // убираем его, иначе слова печатаются дважды
+  const medOrg = String(s.med_org_name || '').trim().replace(/^(мед(ицинская|\.)?\s*организация\s*[:№-]?\s*)+/i, '');
+  const medLic = String(s.med_license || '').trim().replace(/^((номер\s+)?лицензи[яи]\s*[:№-]?\s*|№\s*)+/i, '');
+  const medSub = [medOrg && 'Медицинская организация ' + medOrg, medLic && 'Номер лицензии ' + medLic].filter(Boolean).map(x => x.toUpperCase());
+  const dip = String(s.controller_diploma || '').trim().replace(/^(диплом\s*[:-]?\s*)+/i, '');
+  const techSub = dip ? [('Диплом ' + (/^(серия|об?\s|от\s)/i.test(dip) ? dip : '№ ' + dip.replace(/^(№\s*)+/, ''))).toUpperCase()] : [];
   // организация, ФИО и печать — только когда осмотр отмечен (есть время): иначе в открытой
   // смене послесменный осмотр выглядел бы уже пройденным
   // размеры печатей — как на прежнем бланке: до смены широкая 164×70 pt, круглая 62 pt;
@@ -2565,7 +2570,8 @@ async function waybillPrintHtml(w, s, qrData, opt = {}) {
     title.forEach((t, i) => T(114, base + 23.3 * i, t, 23.6, { f: 'din', w: c[0] - 122 }));
     if (!at) return;
     // длинное название медорганизации — в две строки, а не мельче
-    const subs = sub.flatMap(t => width(t, 13) > (c[0] - 122) * 1.08 ? (l => l.length > 2 ? [l[0], l.slice(1).join(' ')] : l)(wrap(t, 13, c[0] - 122)) : [t]);
+    let subs = sub.flatMap(t => width(t, 13) > (c[0] - 122) * 1.08 ? (l => l.length > 2 ? [l[0], l.slice(1).join(' ')] : l)(wrap(t, 13, c[0] - 122)) : [t]);
+    if (subs.length > 3) subs = sub;   // больше трёх строк не помещается — ужимаем по ширине
     subs.forEach((t, i) => T(114, bottom - 12 - 14 * (subs.length - 1 - i), t, 13, { w: c[0] - 122 }));
     const cy = (top + bottom) / 2, l = c[2] + 8, r = 1155, h = post ? 85 : 132;
     dateTime(cy, c, at);
