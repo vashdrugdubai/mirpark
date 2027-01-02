@@ -223,7 +223,7 @@
     <div style="height:14px"></div>
     <label>Пароль</label>
     <input id="lg-pass" type="password" autocomplete="current-password">
-    <div id="lg-err" class="err hide"></div>
+    <div id="lg-err" class="missbox hide" role="alert" style="margin:12px 0 0"></div>
     <div style="height:18px"></div>
     <button class="btn" style="width:100%;justify-content:center" id="lg-btn">Войти</button>
     <p class="hint" style="text-align:center;margin-top:14px">
@@ -585,12 +585,17 @@ const empWarn = id => {
 };
 
 // ═══ ВХОД ══════════════════════════════════════════════════════════
+// Ошибка входа: красная плашка под паролем и красные поля; начал исправлять — краснота уходит.
+const lgClear = () => { $('#lg-err').classList.add('hide'); $$('#lg-login, #lg-pass').forEach(i => i.classList.remove('miss')); };
+$('#lg-login').oninput = $('#lg-pass').oninput = lgClear;
 $('#lg-btn').onclick = async () => {
   const raw = $('#lg-login').value.trim();
   const email = raw.includes('@') ? raw : emailForPhone(raw);
-  $('#lg-err').classList.add('hide');
+  lgClear();
   if (!raw || !$('#lg-pass').value) {
     $('#lg-err').textContent = 'Введите почту или телефон и пароль';
+    $('#lg-login').classList.toggle('miss', !raw);
+    $('#lg-pass').classList.toggle('miss', !$('#lg-pass').value);
     $('#lg-err').classList.remove('hide');
     return;
   }
@@ -600,7 +605,9 @@ $('#lg-btn').onclick = async () => {
     if (error) throw error;
     await start();
   } catch (e) {
-    $('#lg-err').textContent = /Invalid/i.test(errMsg(e)) ? 'Неверный логин или пароль' : errMsg(e);
+    const bad = /Invalid/i.test(errMsg(e));
+    $('#lg-err').textContent = bad ? 'Неверный логин или пароль. Проверьте раскладку и заглавные буквы' : errMsg(e);
+    if (bad) $$('#lg-login, #lg-pass').forEach(i => i.classList.add('miss'));
     $('#lg-err').classList.remove('hide');
   }
   busy($('#lg-btn'), false);
