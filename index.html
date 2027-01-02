@@ -2261,7 +2261,7 @@ async function pageWaybills() {
     pagedTable($('#list'), ['Номер', 'Водитель', 'Выезд', 'Действует до', 'Автомобиль', 'Одометр', 'Статус', ''], rows, w => {
       const cells = wbCells(w).replace('</td>', `</td><td>${esc(w.driver_name || '—')}</td>`) + '<td style="text-align:right"><button class="btn ghost sm">Смотреть</button></td>';
       const tr = el('tr', 'click', cells);
-      tr.onclick = () => openWaybill(w);
+      tr.onclick = () => openWaybill(w, run);
       return tr;
     }, 'За выбранный период листов нет. Листы появляются здесь, когда водители выпускают их в приложении.');
   };
@@ -2639,7 +2639,42 @@ ${html}
 
 /// «Смотреть»: полный путевой лист, как у водителя в приложении (форма № 390, печати,
 /// подпись водителя, QR). Лист рисуется в рамке и ужимается под ширину экрана.
-async function openWaybill(w) {
+/// Закрыть смену за водителя: владелец парка, когда водитель не закрыл её сам, а машина нужна сменщику.
+/// Пишем только то, что админ знает: пустые пробег и время возвращения так и остаются пустыми,
+/// послесменные осмотры за водителя не отмечаем. Кто и когда закрыл — остаётся в листе (snapshot).
+function askCloseShift(id, number, driver, done) {
+  const m = modal(`Закрыть смену · лист № ${number}`, `
+    <p style="margin:0 0 12px">Водитель: <b>${esc(driver || '—')}</b>. Сначала убедитесь, что он закончил работу: с закрытым листом выезжать нельзя.</p>
+    <label>Одометр при возвращении, км</label><input id="cs-odo" inputmode="numeric" autocomplete="off" placeholder="Если не знаете, оставьте пустым">
+    <div style="height:12px"></div>
+    <label>Когда машина вернулась</label><input type="datetime-local" id="cs-ret">
+    <div class="hint">Время московское. Если не знаете, оставьте пустым. Открыть смену обратно нельзя.</div>
+    <div style="height:16px"></div>
+    <div class="actions"><button class="btn ghost" id="cs-no">Отмена</button><button class="btn" id="cs-ok">Закрыть смену</button></div>`);
+  $('#cs-no', m).onclick = () => m.parentElement.remove();
+  $('#cs-ok', m).onclick = async e => {
+    const b = e.currentTarget, raw = $('#cs-odo', m).value.replace(/\s/g, ''), ret = $('#cs-ret', m).value;
+    if (raw && !/^\d{1,7}$/.test(raw)) return toast('Одометр — только цифры');
+    busy(b, true, 'Закрываю…');
+    try {
+      const w = await db(sb.from('waybills').select('*').eq('id', id).maybeSingle());
+      if (!w) throw new Error('Лист не найден');
+      if (w.closed_at) { toast('Водитель уже закрыл эту смену'); closeModal(); return done?.(); }
+      const odo = raw ? +raw : null, now = new Date(), back = ret ? new Date(ret + ':00+03:00') : null;
+      if (odo !== null && odo < (w.odometer_start || 0)) throw new Error(`Одометр не может быть меньше, чем при выезде (${w.odometer_start} км)`);
+      if (back && (back > now || back < new Date(w.start_at))) throw new Error('Возвращение — позже выезда и не позже текущего времени');
+      const at = now.toISOString();
+      const snapshot = { ...(w.snapshot || {}), closed_at: at, odometer_end: odo, returned_at: back ? back.toISOString() : null,
+        closed_by_admin: { id: ME.id, name: ME.full_name || '', at } };
+      // .is('closed_at', null) — если водитель закрыл в ту же секунду, его данные не затираем
+      const upd = await db(sb.from('waybills').update({ closed_at: at, odometer_end: odo, snapshot }).eq('id', id).is('closed_at', null).select('id'));
+      if (!upd?.length) throw new Error('Не закрылось: смену уже закрыли или нет прав. Обновите страницу');
+      toast('Смена закрыта. Машина свободна'); closeModal(); done?.();
+    } catch (err) { toast(errMsg(err)); busy(b, false); }
+  };
+}
+
+async function openWaybill(w, done) {
   const s = w.snapshot || {};
   const m = modal(`Путевой лист ${s.series || 'МП'} № ${w.number}`, `
     <div id="wb-box" style="border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;min-height:120px">
@@ -2648,11 +2683,14 @@ async function openWaybill(w) {
     <div class="actions" style="flex-wrap:wrap">
       ${w.user_id ? `<a class="btn ghost" href="#/drivers/${w.user_id}">Карточка водителя</a>` : ''}
       <button class="btn ghost" id="wb-close">Закрыть</button>
+      ${isOwner() && !w.closed_at ? '<button class="btn dark" id="wb-end">Закрыть смену</button>' : ''}
       <button class="btn ghost" id="wb-print-btn">Печать</button>
       <button class="btn" id="wb-pdf-btn">Скачать PDF</button>
     </div>`);
   m.style.maxWidth = '880px';
   $('#wb-close', m).onclick = closeModal;
+  const end = $('#wb-end', m);
+  if (end) end.onclick = () => askCloseShift(w.id, w.number, w.driver_name || s.full_name, done || route);
   const sig = (await loadSignatures([w.user_id])).get(w.user_id);
   const box = $('#wb-box', m);
   if (!box.isConnected) return;   // окно уже закрыли
@@ -2811,12 +2849,14 @@ async function pageShifts() {
   const rows = await db(sb.rpc('admin_open_shifts')) || [];
   const v = $('#view');
   v.innerHTML = head('Незакрытые смены', `<button class="btn ghost" id="csv">Скачать CSV</button>`) + `
-    <p class="muted" style="margin:-8px 0 14px">Срок путевого листа истёк, а водитель не закрыл смену.</p><div id="list"></div>`;
-  pagedTable($('#list'), ['№ ЭПЛ', 'ФИО водителя', 'Телефон', 'Начало смены', 'Закрыть до', 'Просрочена на'], rows, s => trClick(`
+    <p class="muted" style="margin:-8px 0 14px">Срок путевого листа истёк, а водитель не закрыл смену.${isOwner() ? ' Пока смена открыта, сменщик на этой машине не получит лист — её можно закрыть здесь.' : ''}</p><div id="list"></div>`;
+  pagedTable($('#list'), ['№ ЭПЛ', 'ФИО водителя', 'Телефон', 'Начало смены', 'Закрыть до', 'Просрочена на', ...(isOwner() ? [''] : [])], rows, s => { const tr = trClick(`
     <td><b>№${esc(s.number)}</b></td><td>${esc(s.driver_name || '—')}</td>
     <td>${s.phone ? `<a href="tel:+${esc(digits(s.phone))}" style="color:var(--gold-ink)">${phoneFmt(s.phone)}</a>` : '—'}</td>
     <td>${dt(s.start_at)}</td><td>${dt(s.end_at)}</td>
-    <td style="color:var(--red);font-weight:700">${s.hours_overdue >= 24 ? Math.floor(s.hours_overdue / 24) + ' дн. ' + (s.hours_overdue % 24) + ' ч' : s.hours_overdue + ' ч'}</td>`, '#/drivers/' + s.user_id),
+    <td style="color:var(--red);font-weight:700">${s.hours_overdue >= 24 ? Math.floor(s.hours_overdue / 24) + ' дн. ' + (s.hours_overdue % 24) + ' ч' : s.hours_overdue + ' ч'}</td>${isOwner() ? '<td style="text-align:right"><button class="btn sm" data-end>Закрыть смену</button></td>' : ''}`, '#/drivers/' + s.user_id);
+    const b = $('[data-end]', tr); if (b) b.onclick = () => askCloseShift(s.id, s.number, s.driver_name, pageShifts);
+    return tr; },
     'Все смены закрыты вовремя ✅');
   $('#csv').onclick = () => rows.length ? downloadCsv('nezakrytye-smeny.csv',
     [['№ ЭПЛ', 'Водитель', 'Телефон', 'Начало', 'Закрыть до', 'Просрочка, ч'], ...rows.map(s => [s.number, s.driver_name, s.phone, dt(s.start_at), dt(s.end_at), s.hours_overdue])]) : toast('Нечего выгружать');
